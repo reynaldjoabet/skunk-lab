@@ -1,10 +1,12 @@
 -- =============================================================================
--- demo_seed.sql — demo data for a local kudi database (NOT a migration)
+-- manual/demo_seed.sql — demo data for a local kudi database (NOT a migration)
 -- =============================================================================
 -- Loads ~10k users with wallets, transactions, ledger entries, notifications
 -- and audit rows spread over 2025-01-01 .. +460 days. Never run in production.
+-- Lives in a subfolder so docker-entrypoint-initdb.d never runs it; moving it
+-- up one level would seed every new database, production included.
 --
---   psql -d kudi -v ON_ERROR_STOP=1 -f kudi/sql/demo_seed.sql
+--   psql -d kudi -v ON_ERROR_STOP=1 -f kudi/src/main/resources/migrations/manual/demo_seed.sql
 -- =============================================================================
 
 BEGIN;

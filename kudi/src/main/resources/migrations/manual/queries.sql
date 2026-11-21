@@ -1,7 +1,8 @@
 -- =============================================================================
--- queries.sql — example analytics and monitoring queries for kudi
+-- manual/queries.sql — example analytics and monitoring queries for kudi
 -- =============================================================================
--- Reference only; not a migration. Run individual queries with psql.
+-- Reference only; not a migration. Run individual queries with psql. Kept in a
+-- subfolder so docker-entrypoint-initdb.d does not run it on a new database.
 -- =============================================================================
 
 -- =============================================================================

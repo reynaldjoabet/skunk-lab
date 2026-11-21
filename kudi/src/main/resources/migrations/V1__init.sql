@@ -17,9 +17,10 @@
 --     maintenance.run_partition_maintenance() (see PARTITION MAINTENANCE)
 --   • Idempotency: transaction_references claims each reference_id exactly once
 --
--- Schema only. Demo data lives in kudi/sql/demo_seed.sql and the example and
--- monitoring queries in kudi/sql/queries.sql. Neither belongs here: every file
--- in this directory runs when a new database is initialised.
+-- Schema only. Demo data lives in manual/demo_seed.sql and the example and
+-- monitoring queries in manual/queries.sql. They sit in a subfolder because
+-- every top-level file in this directory runs when a new database is
+-- initialised, while the Postgres image ignores subfolders: keep them there.
 --
 -- Target: PostgreSQL 19. Relies on:
 --   • INSERT ... ON CONFLICT DO SELECT (19) — atomic claim of an idempotency key
