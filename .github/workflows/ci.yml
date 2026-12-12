@@ -69,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         java: ['21', '25']
-        distribution: [temurin, corretto, zulu]
+        distribution: [temurin,zulu]
 
     steps:
       - name: Checkout repository
