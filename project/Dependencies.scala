@@ -7,14 +7,14 @@ object Dependencies {
     val http4s     = "0.23.39"
     val circe      = "0.14.17"
     val skunk      = "2.0.0-RC3"
-    val otel4s     = "1.2.0"
-    val otelJava   = "1.68.0" // OpenTelemetry Java SDK runtime exporters
+    val otel4s     = "1.3.0"
+    val otelJava   = "1.69.1" // OpenTelemetry Java SDK runtime exporters
     val tapir      = "1.14.1"
     val iron       = "3.4.1"
     val pureconfig = "0.17.11"
     val jsoniter   = "2.43.0"
-    val logback    = "1.6.8"
-    val munit      = "1.3.6"
+    val logback    = "1.6.10"
+    val munit      = "1.3.7"
 
   }
 
