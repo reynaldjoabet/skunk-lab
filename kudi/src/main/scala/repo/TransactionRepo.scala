@@ -46,7 +46,16 @@ trait TransactionRepo[F[_]] {
   def claimReference(referenceId: String): F[Option[Transaction]]
   def findByWallet(walletId: Long, limit: Int): F[List[Transaction]]
 
+  /**
+    * What left the wallet in the last 24 hours and the last 30 days. Failed, reversed and expired
+    * transactions don't count. The caller holds the lock on the wallet, so that two transfers can't
+    * both use the last of a limit.
+    */
+  def outgoing(walletId: Long): F[OutgoingTotals]
+
 }
+
+final case class OutgoingTotals(day: BigDecimal, month: BigDecimal)
 
 object TransactionRepo {
 
@@ -120,6 +129,17 @@ object TransactionRepo {
       sql"SELECT #$cols FROM transactions WHERE txn_id = $int8 AND created_at = $timestamptz"
         .query(transaction)
 
+    // The date also limits the search to the newest partitions.
+    val outgoing: Query[Long, OutgoingTotals] =
+      sql"""
+        SELECT COALESCE(sum(amount) FILTER (WHERE created_at > now() - interval '24 hours'), 0),
+               COALESCE(sum(amount), 0)
+        FROM transactions
+        WHERE source_wallet_id = $int8
+          AND created_at > now() - interval '30 days'
+          AND status_id IN (1, 2, 3, 7)
+      """.query((numeric *: numeric).to[OutgoingTotals])
+
     // Two branches rather than OR: each reads the newest rows straight from its own
     // (wallet, created_at) index. The second leaves out rows the first already returned.
     val findByWallet: Query[Long *: Int *: EmptyTuple, Transaction] =
@@ -153,6 +173,7 @@ object TransactionRepo {
       pClaim        <- s.prepare(SQL.claim)
       pById         <- s.prepare(SQL.byIdAndCreatedAt)
       pFindByWallet <- s.prepare(SQL.findByWallet)
+      pOutgoing     <- s.prepare(SQL.outgoing)
     } yield new TransactionRepo[F] {
 
       def create(
@@ -220,6 +241,11 @@ object TransactionRepo {
                 )
               )
           }
+        )
+
+      def outgoing(walletId: Long): F[OutgoingTotals] =
+        Instrumented.trace("TransactionRepo.outgoing", m, Attribute("wallet.id", walletId))(
+          pOutgoing.unique(walletId)
         )
 
       def findByWallet(walletId: Long, limit: Int): F[List[kudi.domain.Transaction]] =

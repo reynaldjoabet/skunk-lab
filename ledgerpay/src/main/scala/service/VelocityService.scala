@@ -11,8 +11,6 @@ import skunk.*
 import skunk.codec.all.*
 import skunk.implicits.*
 
-case class TransferLimits(singleTransfer: BigDecimal, dailyTransfer: BigDecimal)
-
 trait VelocityService[F[_]] {
 
   /**
@@ -58,21 +56,14 @@ object VelocityService {
             amount: Amount
         ): F[Either[String, Unit]] =
           for {
-            kyc   <- pKyc.unique(accountId)
-            limits = kyc match {
-                       case KycLevel.Enhanced =>
-                         TransferLimits(BigDecimal(100000), BigDecimal(1000000))
-                       case KycLevel.Verified =>
-                         TransferLimits(BigDecimal(10000), BigDecimal(100000))
-                       case _ => TransferLimits(BigDecimal(1000), BigDecimal(10000))
-                     }
+            limits <- pKyc.unique(accountId).map(TransferLimits.of)
             volume <- pVolume.unique((accountId, transferId))
             total   = volume + amount.value
           } yield
-            if (amount.value > limits.singleTransfer)
-              Left(s"Single transfer limit exceeded: ${limits.singleTransfer}")
-            else if (total > limits.dailyTransfer)
-              Left(s"Daily volume limit exceeded: ${limits.dailyTransfer}")
+            if (amount.value > limits.single)
+              Left(s"Single transfer limit exceeded: ${limits.single}")
+            else if (total > limits.daily)
+              Left(s"Daily volume limit exceeded: ${limits.daily}")
             else Right(())
 
       }

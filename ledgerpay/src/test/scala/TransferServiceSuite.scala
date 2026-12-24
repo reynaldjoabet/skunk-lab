@@ -25,12 +25,14 @@ class TransferServiceSuite extends DatabaseSuite(TypingStrategy.SearchPath) {
   private def openAccount(
       s: Session[IO],
       balance: Int,
-      currency: CurrencyCode = CurrencyCode.USD
+      currency: CurrencyCode = CurrencyCode.USD,
+      kyc: KycLevel = KycLevel.Verified
   ): IO[UUID] =
     for {
       users    <- UserRepo.fromSession(s)
       accounts <- AccountRepo.fromSession(s)
       user     <- users.create(CreateUser(s"${UUID.randomUUID()}@example.com", "Test User"))
+      _        <- users.updateKycLevel(user.id, kyc)
       account  <- accounts.create(CreateAccount(user.id, currency))
       _        <- s.execute(sql"UPDATE accounts SET balance = $int4 WHERE id = $uuid".command)(
              (balance, account.id)
@@ -163,23 +165,42 @@ class TransferServiceSuite extends DatabaseSuite(TypingStrategy.SearchPath) {
     openAccount(s, 100).map(request(_, UUID.randomUUID(), Amount(10), "k"))
   ) { case _: AccountNotFound => () }
 
-  database.test("a transfer over the daily limit is refused and leaves nothing behind") { db =>
+  refused("a user without KYC can't transfer at all")(s =>
+    (openAccount(s, 100, kyc = KycLevel.None), openAccount(s, 0))
+      .mapN(request(_, _, Amount(1), "k"))
+  ) { case _: LimitExceeded => () }
+
+  refused("a transfer over the limit for one transfer is refused")(s =>
+    (openAccount(s, 5000, kyc = KycLevel.Basic), openAccount(s, 0))
+      .mapN(request(_, _, Amount(501), "k"))
+  ) { case _: LimitExceeded => () }
+
+  database.test("competing transfers can't go over the daily limit together") { db =>
     db.session.use { s =>
       for {
-        from <- openAccount(s, 50000)
-        to   <- openAccount(s, 0)
-        svc  <- TransferServiceV2.fromSession(s, silent)
-        ten  <- (1 to 11).toList.traverse(n =>
-                 svc.transfer(request(from, to, Amount(1000), s"k-$n")).attempt
-               )
-        left <- balance(s, from)
-        last <- TransactionRepo.fromSession(s).flatMap(_.findByIdempotencyKey("k-11"))
+        from    <- openAccount(s, 5000, kyc = KycLevel.Basic)
+        to      <- openAccount(s, 0)
+        results <- together(db)((1 to 5).toList.map(n => request(from, to, Amount(400), s"k-$n")))
+        left    <- balance(s, from)
       } yield {
-        assertEquals(ten.count(_.isRight), 10)
-        assert(ten.last.left.exists(_.isInstanceOf[LimitExceeded]), ten.last)
-        assertEquals(left, BigDecimal(40000))
-        assertEquals(last, None)
+        assertEquals(results.count(_.isRight), 2)
+        assert(results.flatMap(_.left.toOption).forall(_.isInstanceOf[LimitExceeded]), results)
+        assertEquals(left, BigDecimal(4200))
       }
+    }
+  }
+
+  database.test("the transfer with audit entry writes exactly one") { db =>
+    db.session.use { s =>
+      for {
+        from    <- openAccount(s, 100)
+        to      <- openAccount(s, 0)
+        svc     <- TransferServiceV2.fromSession(s, silent)
+        tx      <- svc.transfer(request(from, to, Amount(10), "k"))
+        _       <- svc.transfer(request(from, to, Amount(10), "k")).attempt
+        entries <-
+          AuditRepo.fromSession(s).flatMap(_.findByEntity("transaction", tx.id).compile.toList)
+      } yield assertEquals(entries.map(_.action), List("transfer_completed"))
     }
   }
 

@@ -13,7 +13,8 @@ trait TransferService[F[_]] {
 
   /**
     * Moves the money once per idempotency key. A key that was used before fails with
-    * DuplicateTransfer, which holds the original transaction.
+    * DuplicateTransfer, which holds the original transaction. The amount must be within the limits
+    * of the owner's KYC level.
     */
   def transfer(req: TransferRequest): F[Transaction]
 
@@ -56,42 +57,49 @@ object TransferService {
   private[service] def moneyMovement[F[_]: Concurrent](
       s: Session[F]
   ): F[TransferRequest => (Transaction => F[Unit]) => F[Transaction]] =
-    (AccountRepo.fromSession(s), TransactionRepo.fromSession(s)).mapN {
-      (accounts, txns) => req => beforeMove =>
-        val run = s.transaction
-          .use { _ =>
-            for {
-              locked <- accounts.lockPair(req.fromAccountId, req.toAccountId)
-              src    <- locked
-                       .find(_.id.equals(req.fromAccountId))
-                       .liftTo[F](AccountNotFound(req.fromAccountId))
-              dst <- locked
-                       .find(_.id.equals(req.toAccountId))
-                       .liftTo[F](AccountNotFound(req.toAccountId))
+    (
+      AccountRepo.fromSession(s),
+      TransactionRepo.fromSession(s),
+      VelocityService.fromSession(s)
+    ).mapN { (accounts, txns, velocity) => req => beforeMove =>
+      val run = s.transaction
+        .use { _ =>
+          for {
+            locked <- accounts.lockPair(req.fromAccountId, req.toAccountId)
+            src    <- locked
+                     .find(_.id.equals(req.fromAccountId))
+                     .liftTo[F](AccountNotFound(req.fromAccountId))
+            dst <- locked
+                     .find(_.id.equals(req.toAccountId))
+                     .liftTo[F](AccountNotFound(req.toAccountId))
 
-              // Before the checks: a repeated request is a duplicate, whatever the balance is now.
-              claimed      <- txns.claim(req, TxType.Transfer)
-              (tx, created) = claimed
-              _            <- DuplicateTransfer(req.idempotencyKey, tx).raiseError[F, Unit].unlessA(created)
+            // Before the checks: a repeated request is a duplicate, whatever the balance is now.
+            claimed      <- txns.claim(req, TxType.Transfer)
+            (tx, created) = claimed
+            _            <- DuplicateTransfer(req.idempotencyKey, tx).raiseError[F, Unit].unlessA(created)
 
-              _ <- List(src, dst).traverse_(check(req, _))
-              _ <- beforeMove(tx)
+            _ <- List(src, dst).traverse_(check(req, _))
+            // Here, and not in one of the callers, so that no transfer can go around the limits.
+            _ <- velocity
+                   .checkDailyLimit(src.id, tx.id, req.amount)
+                   .flatMap(_.leftMap(LimitExceeded(_)).liftTo[F])
+            _ <- beforeMove(tx)
 
-              debited <- accounts.debit(src.id, req.amount)
-              _       <- InsufficientFunds(src.id, src.balance, req.amount.value)
-                     .raiseError[F, Unit]
-                     .unlessA(debited)
-              credited  <- accounts.credit(dst.id, req.amount)
-              _         <- AccountFrozen(dst.id).raiseError[F, Unit].unlessA(credited)
-              completed <- txns.complete(tx.id)
-              // This transaction created the row, so nobody else can have changed it.
-              done <- completed.liftTo[F](IllegalStateException(s"${tx.id} is not pending"))
-            } yield done
-          }
+            debited <- accounts.debit(src.id, req.amount)
+            _       <- InsufficientFunds(src.id, src.balance, req.amount.value)
+                   .raiseError[F, Unit]
+                   .unlessA(debited)
+            credited  <- accounts.credit(dst.id, req.amount)
+            _         <- AccountFrozen(dst.id).raiseError[F, Unit].unlessA(credited)
+            completed <- txns.complete(tx.id)
+            // This transaction created the row, so nobody else can have changed it.
+            done <- completed.liftTo[F](IllegalStateException(s"${tx.id} is not pending"))
+          } yield done
+        }
 
-        SameAccount(req.fromAccountId)
-          .raiseError[F, Unit]
-          .whenA(req.fromAccountId.equals(req.toAccountId)) *> run
+      SameAccount(req.fromAccountId)
+        .raiseError[F, Unit]
+        .whenA(req.fromAccountId.equals(req.toAccountId)) *> run
     }
 
   private def check[F[_]: Concurrent](req: TransferRequest, account: Account): F[Unit] =

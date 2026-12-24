@@ -39,6 +39,9 @@ object TransferService {
 
     case InsufficientFunds(id: Long) extends TransferError(s"Wallet $id doesn't hold enough")
 
+    case LimitExceeded(id: Long, period: String, limit: BigDecimal)
+        extends TransferError(s"Wallet $id would go over its $period limit of $limit")
+
     case ReferenceReused(referenceId: String)
         extends TransferError(s"Reference $referenceId was used for a different movement")
 
@@ -161,6 +164,9 @@ object TransferService {
         for {
           locked <- wallets.lockPair(ids.head, ids.last)
           _      <- ids.traverse_(id => check(movement, id, locked.find(_.walletId == id)))
+          _      <- locked
+                 .find(w => movement.source.contains(w.walletId))
+                 .traverse_(checkLimits(movement, _))
 
           txn <- txns.create(
                    sourceWalletId = movement.source,
@@ -209,6 +215,17 @@ object TransferService {
             CurrencyMismatch(id, movement.currencyCode, w.currencyCode)
               .raiseError[F, Unit]
               .whenA(w.currencyCode != movement.currencyCode)
+        }
+
+      private def checkLimits(movement: Movement, source: Wallet): F[Unit] =
+        txns.outgoing(source.walletId).flatMap { sent =>
+          def within(period: String, total: BigDecimal, limit: BigDecimal): F[Unit] =
+            LimitExceeded(source.walletId, period, limit)
+              .raiseError[F, Unit]
+              .whenA(total + movement.amount.value > limit)
+
+          within("daily", sent.day, source.dailyLimit) *>
+            within("monthly", sent.month, source.monthlyLimit)
         }
 
       private def record(

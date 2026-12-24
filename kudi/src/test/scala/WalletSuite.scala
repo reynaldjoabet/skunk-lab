@@ -149,6 +149,39 @@ class WalletSuite extends DatabaseSuite(TypingStrategy.BuiltinsOnly) {
     (openWallet(s, 100, held = 95), openWallet(s, 0)).mapN(request(_, _, Amount(10), "r"))
   ) { case _: InsufficientFunds => () }
 
+  // New wallets may send 5,000 a day and 50,000 a month.
+  database.test("competing transfers can't go over the daily limit together") { db =>
+    db.session.use { s =>
+      for {
+        from    <- openWallet(s, 20000)
+        to      <- openWallet(s, 0)
+        results <- together(db)((1 to 5).toList.map(n => request(from, to, Amount(2000), s"r-$n")))
+        left    <- balance(s, from)
+      } yield {
+        assertEquals(results.count(_.isRight), 2)
+        assert(results.flatMap(_.left.toOption).forall(_.isInstanceOf[LimitExceeded]), results)
+        assertEquals(left, BigDecimal(16000))
+      }
+    }
+  }
+
+  database.test("withdrawals count towards the monthly limit, top-ups don't") { db =>
+    db.session.use { s =>
+      for {
+        id <- openWallet(s, 1000)
+        _  <-
+          s.execute(sql"UPDATE wallets SET monthly_limit = 100 WHERE wallet_id = $int8".command)(id)
+        svc  <- TransferService.fromSession(s)
+        _    <- svc.topUp(TopUpRequest(id, Amount(500), "USD", "in", None))
+        _    <- svc.withdraw(WithdrawalRequest(id, Amount(100), "USD", "out-1", None))
+        over <- svc.withdraw(WithdrawalRequest(id, Amount(1), "USD", "out-2", None)).attempt
+      } yield assertEquals(
+        over.left.toOption.collect { case e: LimitExceeded => e.period },
+        Some("monthly")
+      )
+    }
+  }
+
   refused("a wallet in another currency is refused")(s =>
     (openWallet(s, 100), openWallet(s, 0, currency = "NGN")).mapN(request(_, _, Amount(10), "r"))
   ) { case _: CurrencyMismatch => () }

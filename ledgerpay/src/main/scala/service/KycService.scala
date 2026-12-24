@@ -11,11 +11,9 @@ import ledgerpay.domain.*
 import ledgerpay.repo.*
 import skunk.*
 
-case class KycLimits(dailyTransfer: BigDecimal, singleTransfer: BigDecimal)
-
 trait KycService[F[_]] {
 
-  def getLimits(userId: UUID): F[KycLimits]
+  def getLimits(userId: UUID): F[TransferLimits]
   def upgradeKyc(userId: UUID, newLevel: KycLevel, verifiedBy: UUID): F[Unit]
 
 }
@@ -24,22 +22,15 @@ object KycService {
 
   final case class UserNotFound(id: UUID) extends Exception(s"User $id not found")
 
-  private val limits: Map[KycLevel, KycLimits] = Map(
-    KycLevel.None     -> KycLimits(0, 0),
-    KycLevel.Basic    -> KycLimits(1000, 500),
-    KycLevel.Verified -> KycLimits(50000, 10000),
-    KycLevel.Enhanced -> KycLimits(1000000, 250000)
-  )
-
   def fromSession[F[_]: MonadCancelThrow](s: Session[F]): F[KycService[F]] =
     (UserRepo.fromSession(s), AuditRepo.fromSession(s)).mapN { (users, audit) =>
       new KycService[F] {
 
-        def getLimits(userId: UUID): F[KycLimits] =
+        def getLimits(userId: UUID): F[TransferLimits] =
           users
             .findById(userId)
             .flatMap {
-              case Some(u) => limits.getOrElse(u.kycLevel, limits(KycLevel.None)).pure[F]
+              case Some(u) => TransferLimits.of(u.kycLevel).pure[F]
               case None    => MonadCancelThrow[F].raiseError(UserNotFound(userId))
             }
 
