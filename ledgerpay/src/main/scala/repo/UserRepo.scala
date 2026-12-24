@@ -2,21 +2,25 @@ package ledgerpay.repo
 
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import ledgerpay.db.Codecs._
-import ledgerpay.domain._
-import skunk._
-import skunk.codec.all._
-import skunk.implicits._
+import ledgerpay.db.Codecs.*
+import ledgerpay.domain.*
+import skunk.*
+import skunk.codec.all.*
+import skunk.implicits.*
 
 trait UserRepo[F[_]] {
 
   def create(cmd: CreateUser): F[User]
   def findById(id: UUID): F[Option[User]]
   def findByEmail(email: String): F[Option[User]]
-  def updateKycLevel(id: UUID, level: KycLevel): F[Unit]
+
+  /**
+    * False if there is no such user.
+    */
+  def updateKycLevel(id: UUID, level: KycLevel): F[Boolean]
 
 }
 
@@ -62,8 +66,8 @@ object UserRepo {
         def findByEmail(email: String): F[Option[User]] =
           pFindByEmail.option(email)
 
-        def updateKycLevel(id: UUID, level: KycLevel): F[Unit] =
-          pUpdateKyc.execute((level, id)).void
+        def updateKycLevel(id: UUID, level: KycLevel): F[Boolean] =
+          Rows.changedOne("UserRepo.updateKycLevel")(pUpdateKyc.execute((level, id)))
 
       }
     }

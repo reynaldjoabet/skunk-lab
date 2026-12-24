@@ -1,8 +1,8 @@
 package ledgerpay.db
 
-import scala.concurrent.duration._
+import scala.concurrent.duration.*
 
-import cats.effect._
+import cats.effect.*
 import cats.effect.std.Console
 import fs2.io.net.Network
 
@@ -11,7 +11,7 @@ import org.typelevel.otel4s.metrics.MeterProvider
 import org.typelevel.otel4s.trace.Tracer
 import org.typelevel.otel4s.trace.TracerProvider
 import pureconfig.ConfigReader
-import skunk._
+import skunk.*
 
 // The `ledgerpay.db` block of application.conf (other keys there are not yet wired).
 final case class DbConfig(

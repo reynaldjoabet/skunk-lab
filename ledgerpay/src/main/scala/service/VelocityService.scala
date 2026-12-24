@@ -2,28 +2,40 @@ package ledgerpay.service
 
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import ledgerpay.db.Codecs._
-import ledgerpay.domain._
-import skunk._
-import skunk.codec.all._
-import skunk.implicits._
+import ledgerpay.db.Codecs.*
+import ledgerpay.domain.*
+import skunk.*
+import skunk.codec.all.*
+import skunk.implicits.*
 
 case class TransferLimits(singleTransfer: BigDecimal, dailyTransfer: BigDecimal)
 
 trait VelocityService[F[_]] {
-  def checkDailyLimit(accountId: UUID, additionalAmount: BigDecimal): F[Either[String, Unit]]
+
+  /**
+    * Checks a transfer against the owner's limits. `transferId` is the transfer itself, which is
+    * already stored and must not be counted twice. The caller holds the lock on the account, so that
+    * two transfers can't both use the last of the limit.
+    */
+  def checkDailyLimit(
+      accountId: UUID,
+      transferId: UUID,
+      amount: Amount
+  ): F[Either[String, Unit]]
+
 }
 
 object VelocityService {
 
-  private val dailyVolume: Query[UUID, BigDecimal] =
+  private val dailyVolume: Query[UUID *: UUID *: EmptyTuple, BigDecimal] =
     sql"""
       SELECT COALESCE(SUM(amount), 0)
       FROM transactions
       WHERE source_acct_id = $uuid
+        AND id <> $uuid
         AND status IN ('completed', 'pending')
         AND created_at >= now() - interval '24 hours'
     """.query(numeric)
@@ -42,21 +54,22 @@ object VelocityService {
 
         def checkDailyLimit(
             accountId: UUID,
-            additionalAmount: BigDecimal
+            transferId: UUID,
+            amount: Amount
         ): F[Either[String, Unit]] =
           for {
             kyc   <- pKyc.unique(accountId)
             limits = kyc match {
-                       case KycLevel.Verified =>
-                         TransferLimits(BigDecimal(100000), BigDecimal(1000000))
                        case KycLevel.Enhanced =>
+                         TransferLimits(BigDecimal(100000), BigDecimal(1000000))
+                       case KycLevel.Verified =>
                          TransferLimits(BigDecimal(10000), BigDecimal(100000))
                        case _ => TransferLimits(BigDecimal(1000), BigDecimal(10000))
                      }
-            volume <- pVolume.unique(accountId)
-            total   = volume + additionalAmount
+            volume <- pVolume.unique((accountId, transferId))
+            total   = volume + amount.value
           } yield
-            if (additionalAmount > limits.singleTransfer)
+            if (amount.value > limits.singleTransfer)
               Left(s"Single transfer limit exceeded: ${limits.singleTransfer}")
             else if (total > limits.dailyTransfer)
               Left(s"Daily volume limit exceeded: ${limits.dailyTransfer}")

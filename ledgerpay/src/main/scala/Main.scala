@@ -1,10 +1,10 @@
 package ledgerpay
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
 import ledgerpay.db.Database
-import ledgerpay.service._
+import ledgerpay.service.*
 import org.typelevel.otel4s.metrics.Meter
 import org.typelevel.otel4s.metrics.MeterProvider
 import org.typelevel.otel4s.oteljava.OtelJava
@@ -28,10 +28,10 @@ object Main extends IOApp {
         ).tupled.map((otel, _))
       }
       .use { case (otel, (tracer, meter)) =>
-        implicit val TP: TracerProvider[IO] = otel.tracerProvider
-        implicit val MP: MeterProvider[IO]  = otel.meterProvider
-        implicit val T: Tracer[IO]          = tracer
-        implicit val M: Meter[IO]           = meter
+        given TracerProvider[IO] = otel.tracerProvider
+        given MeterProvider[IO] = otel.meterProvider
+        given Tracer[IO] = tracer
+        given Meter[IO] = meter
 
         Resource
           .eval(loadDbConfig)

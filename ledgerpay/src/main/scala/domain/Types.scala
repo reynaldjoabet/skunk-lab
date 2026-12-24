@@ -1,12 +1,5 @@
 package ledgerpay.domain
 
-import java.util.UUID
-
-import skunk.codec.`enum`.*
-import skunk.codec.all.*
-import skunk.data.Type
-import skunk.Codec
-
 // ─── Enums ───
 
 enum AccountStatus(val label: String) derives CanEqual {

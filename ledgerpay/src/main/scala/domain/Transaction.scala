@@ -21,7 +21,7 @@ case class TransferRequest(
     idempotencyKey: String,
     fromAccountId: UUID,
     toAccountId: UUID,
-    amount: BigDecimal,
+    amount: Amount,
     currency: CurrencyCode,
     description: Option[String]
 )

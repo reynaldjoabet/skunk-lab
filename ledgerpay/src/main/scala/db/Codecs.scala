@@ -3,7 +3,7 @@ package ledgerpay.db
 import ledgerpay.domain.*
 import skunk.{Transaction as _, *}
 import skunk.codec.`enum`.`enum`
-import skunk.codec.all._
+import skunk.codec.all.*
 import skunk.data.Type
 
 object Codecs {
@@ -25,19 +25,26 @@ object Codecs {
   val currencyCode: Codec[CurrencyCode] =
     `enum`(_.label, CurrencyCode.fromLabel, Type("currency_code"))
 
+  // ─── Money ───
+
+  // Skunk compares a column's full type, so the codec needs the precision and scale too.
+  val money: Codec[BigDecimal] = numeric(19, 4)
+
+  val amount: Codec[Amount] = money.eimap(Amount.either)(_.value)
+
   // ─── Composite Codecs ───
 
   val user: Decoder[User] =
-    (uuid *: varchar *: varchar *: kycLevel *: timestamptz *: timestamptz).to[User]
+    (uuid *: varchar(255) *: varchar(255) *: kycLevel *: timestamptz *: timestamptz).to[User]
 
   val account: Decoder[Account] =
-    (uuid *: uuid *: currencyCode *: numeric *: accountStatus *: timestamptz *: timestamptz).to[
+    (uuid *: uuid *: currencyCode *: money *: accountStatus *: timestamptz *: timestamptz).to[
       Account
     ]
 
   val transaction: Decoder[ledgerpay.domain.Transaction] =
-    (uuid *: varchar *: txType *: txStatus *: uuid.opt *: uuid.opt *:
-      numeric *: currencyCode *: text.opt *: timestamptz *: timestamptz.opt).to[
+    (uuid *: varchar(255) *: txType *: txStatus *: uuid.opt *: uuid.opt *:
+      money *: currencyCode *: text.opt *: timestamptz *: timestamptz.opt).to[
       ledgerpay.domain.Transaction
     ]
 

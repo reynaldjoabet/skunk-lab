@@ -3,17 +3,16 @@ package ledgerpay.repo
 import java.time.OffsetDateTime
 import java.util.UUID
 
-import cats.effect._
-import cats.implicits.catsSyntaxTuple2Semigroupal
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 import fs2.Stream
 
 import io.circe.Json
-import ledgerpay.db.Codecs._
-import skunk._
+import ledgerpay.db.Codecs.*
+import skunk.*
 import skunk.circe.codec.json.jsonb
-import skunk.codec.all._
-import skunk.implicits._
+import skunk.codec.all.*
+import skunk.implicits.*
 
 case class AuditEntry(
     id: Long,
@@ -42,7 +41,7 @@ trait AuditRepo[F[_]] {
 object AuditRepo {
 
   private val auditEntry: Decoder[AuditEntry] =
-    (int8 *: varchar *: uuid *: varchar *: uuid.opt *: jsonb.opt *: timestamptz).to[AuditEntry]
+    (int8 *: varchar(50) *: uuid *: varchar(50) *: uuid.opt *: jsonb.opt *: timestamptz).to[AuditEntry]
 
   private object SQL {
 

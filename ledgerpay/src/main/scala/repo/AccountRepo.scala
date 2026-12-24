@@ -2,23 +2,41 @@ package ledgerpay.repo
 
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import ledgerpay.db.Codecs._
-import ledgerpay.domain._
+import ledgerpay.db.Codecs.*
+import ledgerpay.domain.*
 import skunk.{Transaction as _, *}
-import skunk.codec.all._
-import skunk.implicits._
+import skunk.codec.all.*
+import skunk.implicits.*
 
 trait AccountRepo[F[_]] {
 
   def create(cmd: CreateAccount): F[Account]
   def findById(id: UUID): F[Option[Account]]
   def findByUser(userId: UUID): F[List[Account]]
-  def findByIdForUpdate(id: UUID): F[Option[Account]] // SELECT ... FOR UPDATE
-  def updateBalance(id: UUID, newBalance: BigDecimal): F[Unit]
-  def freeze(id: UUID): F[Unit]
+
+  /**
+    * Locks both accounts until the transaction ends, always in the same order, so that two opposite
+    * transfers can't deadlock. Returns the ones that exist.
+    */
+  def lockPair(a: UUID, b: UUID): F[List[Account]]
+
+  /**
+    * Takes the amount out if the account is active and holds enough. False if it doesn't.
+    */
+  def debit(id: UUID, amount: Amount): F[Boolean]
+
+  /**
+    * Adds the amount if the account is active. False if it isn't.
+    */
+  def credit(id: UUID, amount: Amount): F[Boolean]
+
+  /**
+    * False if there is no such account, or it is closed.
+    */
+  def freeze(id: UUID): F[Boolean]
 
 }
 
@@ -42,21 +60,36 @@ object AccountRepo {
     val findByUser: Query[UUID, Account] =
       sql"""
         SELECT id, user_id, currency, balance, status, created_at, updated_at
-        FROM accounts WHERE user_id = $uuid
+        FROM accounts WHERE user_id = $uuid ORDER BY currency
       """.query(account)
 
-    // Row-level lock for safe balance updates within a transaction
-    val findByIdForUpdate: Query[UUID, Account] =
+    // NO KEY: a plain FOR UPDATE would also block inserting transactions that refer to the account.
+    val lockPair: Query[UUID *: UUID *: EmptyTuple, Account] =
       sql"""
         SELECT id, user_id, currency, balance, status, created_at, updated_at
-        FROM accounts WHERE id = $uuid FOR UPDATE
+        FROM accounts WHERE id IN ($uuid, $uuid)
+        ORDER BY id
+        FOR NO KEY UPDATE
       """.query(account)
 
-    val updateBalance: Command[BigDecimal *: UUID *: EmptyTuple] =
-      sql"UPDATE accounts SET balance = $numeric, updated_at = now() WHERE id = $uuid".command
+    // The condition is in the update itself, so no change can come between check and write.
+    val debit: Command[Amount *: UUID *: Amount *: EmptyTuple] =
+      sql"""
+        UPDATE accounts SET balance = balance - $amount, updated_at = now()
+        WHERE id = $uuid AND status = 'active' AND balance >= $amount
+      """.command
+
+    val credit: Command[Amount *: UUID *: EmptyTuple] =
+      sql"""
+        UPDATE accounts SET balance = balance + $amount, updated_at = now()
+        WHERE id = $uuid AND status = 'active'
+      """.command
 
     val freeze: Command[UUID] =
-      sql"UPDATE accounts SET status = 'frozen', updated_at = now() WHERE id = $uuid".command
+      sql"""
+        UPDATE accounts SET status = 'frozen', updated_at = now()
+        WHERE id = $uuid AND status <> 'closed'
+      """.command
 
   }
 
@@ -65,10 +98,11 @@ object AccountRepo {
       s.prepare(SQL.insert),
       s.prepare(SQL.findById),
       s.prepare(SQL.findByUser),
-      s.prepare(SQL.findByIdForUpdate),
-      s.prepare(SQL.updateBalance),
+      s.prepare(SQL.lockPair),
+      s.prepare(SQL.debit),
+      s.prepare(SQL.credit),
       s.prepare(SQL.freeze)
-    ).mapN { (pInsert, pFind, pFindByUser, pLock, pUpdateBal, pFreeze) =>
+    ).mapN { (pInsert, pFind, pFindByUser, pLock, pDebit, pCredit, pFreeze) =>
       new AccountRepo[F] {
 
         def create(cmd: CreateAccount): F[Account] =
@@ -80,14 +114,17 @@ object AccountRepo {
         def findByUser(userId: UUID): F[List[Account]] =
           pFindByUser.stream(userId, 64).compile.toList
 
-        def findByIdForUpdate(id: UUID): F[Option[Account]] =
-          pLock.option(id)
+        def lockPair(a: UUID, b: UUID): F[List[Account]] =
+          pLock.stream((a, b), 2).compile.toList
 
-        def updateBalance(id: UUID, newBalance: BigDecimal): F[Unit] =
-          pUpdateBal.execute((newBalance, id)).void
+        def debit(id: UUID, amount: Amount): F[Boolean] =
+          Rows.changedOne("AccountRepo.debit")(pDebit.execute((amount, id, amount)))
 
-        def freeze(id: UUID): F[Unit] =
-          pFreeze.execute(id).void
+        def credit(id: UUID, amount: Amount): F[Boolean] =
+          Rows.changedOne("AccountRepo.credit")(pCredit.execute((amount, id)))
+
+        def freeze(id: UUID): F[Boolean] =
+          Rows.changedOne("AccountRepo.freeze")(pFreeze.execute(id))
 
       }
     }

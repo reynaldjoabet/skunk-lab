@@ -3,16 +3,15 @@ package ledgerpay.repo
 import java.time.OffsetDateTime
 import java.util.UUID
 
-import cats.effect._
-import cats.implicits.catsSyntaxTuple2Semigroupal
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import ledgerpay.db.Codecs._
-import ledgerpay.domain._
-import skunk._
+import ledgerpay.db.Codecs.*
+import ledgerpay.domain.*
+import skunk.*
 import skunk.circe.codec.all.jsonb
-import skunk.codec.all._
-import skunk.implicits._
+import skunk.codec.all.*
+import skunk.implicits.*
 
 case class TransactionFilter(
     accountId: Option[UUID] = None,
@@ -23,8 +22,9 @@ case class TransactionFilter(
     maxAmount: Option[BigDecimal] = None,
     after: Option[OffsetDateTime] = None,
     before: Option[OffsetDateTime] = None,
-    limit: Int = 50,
-    offset: Int = 0
+    // The createdAt and id of the last transaction already seen, to get the page after it.
+    pageAfter: Option[(OffsetDateTime, UUID)] = None,
+    limit: Int = 50
 )
 
 trait TransactionSearchRepo[F[_]] {
@@ -48,18 +48,19 @@ object TransactionSearchRepo {
           f.txType.map(t => sql"tx_type = $txType" (t)),
           f.status.map(st => sql"status = $txStatus" (st)),
           f.currency.map(c => sql"currency = $currencyCode" (c)),
-          f.minAmount.map(min => sql"amount >= $numeric" (min)),
-          f.maxAmount.map(max => sql"amount <= $numeric" (max)),
+          f.minAmount.map(min => sql"amount >= $money" (min)),
+          f.maxAmount.map(max => sql"amount <= $money" (max)),
           f.after.map(a => sql"created_at >= $timestamptz" (a)),
-          f.before.map(b => sql"created_at <= $timestamptz" (b))
+          f.before.map(b => sql"created_at <= $timestamptz" (b)),
+          f.pageAfter.map(last => sql"(created_at, id) < ($timestamptz, $uuid)" (last))
         ).flatten
 
         val where =
           if (conds.isEmpty) AppliedFragment.empty
           else conds.foldSmash(void" WHERE ", void" AND ", AppliedFragment.empty)
 
-        val order  = void" ORDER BY created_at DESC"
-        val paging = sql" LIMIT $int4 OFFSET $int4" ((f.limit, f.offset))
+        val order  = void" ORDER BY created_at DESC, id DESC"
+        val paging = sql" LIMIT $int4" (f.limit)
 
         val af = base(Void) |+| where |+| order |+| paging
 

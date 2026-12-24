@@ -2,15 +2,14 @@ package ledgerpay.service
 
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import io.circe.syntax._
+import io.circe.syntax.*
 import io.circe.Json
-import ledgerpay.domain._
-import ledgerpay.repo._
-import skunk._
-import skunk.data.TransactionAccessMode
+import ledgerpay.domain.*
+import ledgerpay.repo.*
+import skunk.*
 
 case class KycLimits(dailyTransfer: BigDecimal, singleTransfer: BigDecimal)
 
@@ -22,6 +21,8 @@ trait KycService[F[_]] {
 }
 
 object KycService {
+
+  final case class UserNotFound(id: UUID) extends Exception(s"User $id not found")
 
   private val limits: Map[KycLevel, KycLimits] = Map(
     KycLevel.None     -> KycLimits(0, 0),
@@ -39,14 +40,15 @@ object KycService {
             .findById(userId)
             .flatMap {
               case Some(u) => limits.getOrElse(u.kycLevel, limits(KycLevel.None)).pure[F]
-              case None    => MonadCancelThrow[F].raiseError(new Exception(s"User $userId not found"))
+              case None    => MonadCancelThrow[F].raiseError(UserNotFound(userId))
             }
 
         def upgradeKyc(userId: UUID, newLevel: KycLevel, verifiedBy: UUID): F[Unit] =
           s.transaction
             .use { _ =>
               for {
-                _ <- users.updateKycLevel(userId, newLevel)
+                found <- users.updateKycLevel(userId, newLevel)
+                _     <- MonadCancelThrow[F].raiseError(UserNotFound(userId)).unlessA(found)
                 _ <- audit.log(
                        entityType = "user",
                        entityId = userId,

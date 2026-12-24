@@ -2,13 +2,12 @@ package ledgerpay.service
 
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 import fs2.Stream
 
-import ledgerpay.domain._
-import ledgerpay.repo._
-import skunk.circe.codec.all.jsonb
+import ledgerpay.domain.*
+import ledgerpay.repo.*
 import skunk.Session
 
 trait AccountService[F[_]] {
@@ -17,7 +16,11 @@ trait AccountService[F[_]] {
   def getAccount(id: UUID): F[Option[Account]]
   def getUserAccounts(userId: UUID): F[List[Account]]
   def getHistory(accountId: UUID): Stream[F, Transaction]
-  def freezeAccount(id: UUID): F[Unit]
+
+  /**
+    * False if there is no such account, or it is closed.
+    */
+  def freezeAccount(id: UUID): F[Boolean]
 
 }
 
@@ -39,7 +42,7 @@ object AccountService {
         def getHistory(accountId: UUID): Stream[F, Transaction] =
           txns.findByAccount(accountId)
 
-        def freezeAccount(id: UUID): F[Unit] =
+        def freezeAccount(id: UUID): F[Boolean] =
           accounts.freeze(id)
 
       }
