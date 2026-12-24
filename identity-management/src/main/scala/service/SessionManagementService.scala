@@ -17,7 +17,7 @@ trait SessionManagementService[F[_]] {
   def findSessionsBySubject(subjectId: String): F[List[ServerSideSession]]
   def revokeSession(key: String): F[Unit]
   def touchSession(key: String): F[Unit]
-  def cleanupExpired: F[Unit]
+  def cleanupExpired: F[Long]
 
 }
 
@@ -56,7 +56,7 @@ object SessionManagementService {
           sessions.renewSession(key)
         )
 
-      def cleanupExpired: F[Unit] =
+      def cleanupExpired: F[Long] =
         Instrumented.trace("SessionManagementService.cleanupExpired", met)(
           sessions.deleteExpired
         )

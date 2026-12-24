@@ -11,6 +11,7 @@ import org.typelevel.otel4s.trace.Tracer
 import org.typelevel.otel4s.Attribute
 import skunk.*
 import skunk.codec.all.*
+import skunk.data.Arr
 import skunk.implicits.*
 
 trait ClientRepo[F[_]] {
@@ -22,12 +23,15 @@ trait ClientRepo[F[_]] {
   def setEnabled(id: Int, enabled: Boolean): F[Unit]
   def listScopes(clientDbId: Int): F[List[ClientScope]]
   def addScope(clientDbId: Int, scope: String): F[ClientScope]
+  def addScopes(clientDbId: Int, values: List[String]): F[Unit]
   def removeScope(clientDbId: Int, scope: String): F[Unit]
   def listRedirectUris(clientDbId: Int): F[List[ClientRedirectUri]]
   def addRedirectUri(clientDbId: Int, uri: String): F[ClientRedirectUri]
+  def addRedirectUris(clientDbId: Int, values: List[String]): F[Unit]
   def removeRedirectUri(clientDbId: Int, uri: String): F[Unit]
   def listGrantTypes(clientDbId: Int): F[List[ClientGrantType]]
   def addGrantType(clientDbId: Int, grantType: String): F[ClientGrantType]
+  def addGrantTypes(clientDbId: Int, values: List[String]): F[Unit]
   def removeGrantType(clientDbId: Int, grantType: String): F[Unit]
 
 }
@@ -77,6 +81,9 @@ object ClientRepo {
       sql"INSERT INTO client_scopes (scope, client_id) VALUES ($text, $int4) RETURNING id, scope, client_id"
         .query(clientScope)
 
+    val addScopes: Command[Int *: Arr[String] *: EmptyTuple] =
+      sql"INSERT INTO client_scopes (client_id, scope) SELECT $int4, unnest($_text)".command
+
     val removeScope: Command[String *: Int *: EmptyTuple] =
       sql"DELETE FROM client_scopes WHERE scope = $text AND client_id = $int4".command
 
@@ -88,6 +95,9 @@ object ClientRepo {
     val addRedirectUri: Query[String *: Int *: EmptyTuple, ClientRedirectUri] =
       sql"INSERT INTO client_redirect_uris (redirect_uri, client_id) VALUES ($text, $int4) RETURNING id, redirect_uri, client_id"
         .query(clientRedirectUri)
+
+    val addRedirectUris: Command[Int *: Arr[String] *: EmptyTuple] =
+      sql"INSERT INTO client_redirect_uris (client_id, redirect_uri) SELECT $int4, unnest($_text)".command
 
     val removeRedirectUri: Command[String *: Int *: EmptyTuple] =
       sql"DELETE FROM client_redirect_uris WHERE redirect_uri = $text AND client_id = $int4".command
@@ -101,6 +111,9 @@ object ClientRepo {
     val addGrantType: Query[String *: Int *: EmptyTuple, ClientGrantType] =
       sql"INSERT INTO client_grant_types (grant_type, client_id) VALUES ($text, $int4) RETURNING id, grant_type, client_id"
         .query(clientGrantType)
+
+    val addGrantTypes: Command[Int *: Arr[String] *: EmptyTuple] =
+      sql"INSERT INTO client_grant_types (client_id, grant_type) SELECT $int4, unnest($_text)".command
 
     val removeGrantType: Command[String *: Int *: EmptyTuple] =
       sql"DELETE FROM client_grant_types WHERE grant_type = $text AND client_id = $int4".command
@@ -119,12 +132,15 @@ object ClientRepo {
       pSetEnabled     <- s.prepare(SQL.setEnabled)
       pListScopes     <- s.prepare(SQL.listScopes)
       pAddScope       <- s.prepare(SQL.addScope)
+      pAddScopes <- s.prepare(SQL.addScopes)
       pRemoveScope    <- s.prepare(SQL.removeScope)
       pListRedirects  <- s.prepare(SQL.listRedirectUris)
       pAddRedirect    <- s.prepare(SQL.addRedirectUri)
+      pAddRedirectUris <- s.prepare(SQL.addRedirectUris)
       pRemoveRedirect <- s.prepare(SQL.removeRedirectUri)
       pListGrants     <- s.prepare(SQL.listGrantTypes)
       pAddGrant       <- s.prepare(SQL.addGrantType)
+      pAddGrantTypes <- s.prepare(SQL.addGrantTypes)
       pRemoveGrant    <- s.prepare(SQL.removeGrantType)
     } yield new ClientRepo[F] {
 
@@ -173,6 +189,11 @@ object ClientRepo {
           pAddScope.unique((scope, clientDbId))
         )
 
+      def addScopes(clientDbId: Int, values: List[String]): F[Unit] =
+        Instrumented.trace("ClientRepo.addScopes", m)(
+          pAddScopes.execute((clientDbId, Arr(values.distinct*))).void
+        )
+
       def removeScope(clientDbId: Int, scope: String): F[Unit] =
         Instrumented.trace("ClientRepo.removeScope", m)(
           pRemoveScope.execute((scope, clientDbId)).void
@@ -188,6 +209,11 @@ object ClientRepo {
           pAddRedirect.unique((uri, clientDbId))
         )
 
+      def addRedirectUris(clientDbId: Int, values: List[String]): F[Unit] =
+        Instrumented.trace("ClientRepo.addRedirectUris", m)(
+          pAddRedirectUris.execute((clientDbId, Arr(values.distinct*))).void
+        )
+
       def removeRedirectUri(clientDbId: Int, uri: String): F[Unit] =
         Instrumented.trace("ClientRepo.removeRedirectUri", m)(
           pRemoveRedirect.execute((uri, clientDbId)).void
@@ -201,6 +227,11 @@ object ClientRepo {
       def addGrantType(clientDbId: Int, grantType: String): F[ClientGrantType] =
         Instrumented.trace("ClientRepo.addGrantType", m)(
           pAddGrant.unique((grantType, clientDbId))
+        )
+
+      def addGrantTypes(clientDbId: Int, values: List[String]): F[Unit] =
+        Instrumented.trace("ClientRepo.addGrantTypes", m)(
+          pAddGrantTypes.execute((clientDbId, Arr(values.distinct*))).void
         )
 
       def removeGrantType(clientDbId: Int, grantType: String): F[Unit] =

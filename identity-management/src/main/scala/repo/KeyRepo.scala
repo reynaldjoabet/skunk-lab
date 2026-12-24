@@ -33,15 +33,15 @@ object KeyRepo {
       sql"SELECT #$cols FROM idmgmt.keys WHERE id = $text".query(signingKey)
 
     val findByUse: Query[String, SigningKey] =
-      sql"SELECT #$cols FROM idmgmt.keys WHERE use = $text".query(signingKey)
+      sql"SELECT #$cols FROM idmgmt.keys WHERE use = $text ORDER BY created DESC, id".query(signingKey)
 
     val insert: Query[
       String *: Int *: Option[String] *: String *: Boolean *: Boolean *: String *: EmptyTuple,
       SigningKey
     ] =
       sql"""
-        INSERT INTO idmgmt.keys (id, version, use, algorithm, is_x509_certificate, data_protected, data)
-        VALUES ($text, $int4, ${text.opt}, $text, $bool, $bool, $text)
+        INSERT INTO idmgmt.keys (id, version, created, use, algorithm, is_x509_certificate, data_protected, data)
+        VALUES ($text, $int4, now(), ${text.opt}, $text, $bool, $bool, $text)
         RETURNING #$cols
       """.query(signingKey)
 

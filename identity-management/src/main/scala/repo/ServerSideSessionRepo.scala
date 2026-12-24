@@ -20,7 +20,11 @@ trait ServerSideSessionRepo[F[_]] {
   def create(cmd: CreateServerSideSession): F[ServerSideSession]
   def deleteByKey(key: String): F[Unit]
   def renewSession(key: String): F[Unit]
-  def deleteExpired: F[Unit]
+
+  /**
+    * Deletes every expired row and returns how many there were.
+    */
+  def deleteExpired: F[Long]
 
 }
 
@@ -32,31 +36,51 @@ object ServerSideSessionRepo {
   private object SQL {
 
     val findByKey: Query[String, ServerSideSession] =
-      sql"SELECT #$cols FROM idmgmt.server_side_sessions WHERE key = $text".query(serverSideSession)
+      sql"""
+        SELECT #$cols FROM idmgmt.server_side_sessions
+        WHERE key = $text AND (expires IS NULL OR expires > now())
+      """.query(serverSideSession)
 
     val findBySubjectId: Query[String, ServerSideSession] =
-      sql"SELECT #$cols FROM idmgmt.server_side_sessions WHERE subject_id = $text".query(
-        serverSideSession
-      )
+      sql"""
+        SELECT #$cols FROM idmgmt.server_side_sessions
+        WHERE subject_id = $text AND (expires IS NULL OR expires > now())
+        ORDER BY renewed DESC
+      """.query(serverSideSession)
 
     val insert: Query[
-      String *: String *: String *: Option[String] *: Option[String] *: String *: EmptyTuple,
+      String *: String *: String *: Option[String] *: Option[String] *:
+        Option[java.time.OffsetDateTime] *: String *: EmptyTuple,
       ServerSideSession
     ] =
       sql"""
-        INSERT INTO idmgmt.server_side_sessions (key, scheme, subject_id, session_id, display_name, data)
-        VALUES ($text, $text, $text, ${text.opt}, ${text.opt}, $text)
+        INSERT INTO idmgmt.server_side_sessions (key, scheme, subject_id, session_id, display_name, created, renewed, expires, data)
+        VALUES ($text, $text, $text, ${text.opt}, ${text.opt}, now(), now(), ${timestamptz.opt}, $text)
         RETURNING #$cols
       """.query(serverSideSession)
 
     val deleteByKey: Command[String] =
       sql"DELETE FROM idmgmt.server_side_sessions WHERE key = $text".command
 
+    // Called on every request. Once a minute is precise enough, and saves most of the writes.
     val renewSession: Command[String] =
-      sql"UPDATE idmgmt.server_side_sessions SET renewed = now() WHERE key = $text".command
+      sql"""
+        UPDATE idmgmt.server_side_sessions SET renewed = now()
+        WHERE key = $text AND renewed < now() - interval '1 minute'
+      """.command
 
+    // At most one batch, so that a large backlog doesn't hold its locks for long. SKIP LOCKED lets
+    // several servers clean up at the same time.
     val deleteExpired: Command[Void] =
-      sql"DELETE FROM idmgmt.server_side_sessions WHERE expires IS NOT NULL AND expires < now()".command
+      sql"""
+        DELETE FROM idmgmt.server_side_sessions WHERE id IN (
+          SELECT id FROM idmgmt.server_side_sessions
+          WHERE expires < now()
+          ORDER BY expires
+          LIMIT #${ExpiredRows.BatchSize.toString}
+          FOR UPDATE SKIP LOCKED
+        )
+      """.command
 
   }
 
@@ -86,7 +110,15 @@ object ServerSideSessionRepo {
       def create(cmd: CreateServerSideSession): F[ServerSideSession] =
         Instrumented.trace("ServerSideSessionRepo.create", m)(
           pInsert.unique(
-            (cmd.key, cmd.scheme, cmd.subjectId, cmd.sessionId, cmd.displayName, cmd.data)
+            (
+              cmd.key,
+              cmd.scheme,
+              cmd.subjectId,
+              cmd.sessionId,
+              cmd.displayName,
+              cmd.expires,
+              cmd.data
+            )
           )
         )
 
@@ -100,9 +132,9 @@ object ServerSideSessionRepo {
           pRenew.execute(key).void
         )
 
-      def deleteExpired: F[Unit] =
+      def deleteExpired: F[Long] =
         Instrumented.trace("ServerSideSessionRepo.deleteExpired", m)(
-          pDeleteExpired.execute(Void).void
+          ExpiredRows.deleteAll(pDeleteExpired.execute(Void))
         )
 
     }

@@ -19,7 +19,11 @@ trait DeviceCodeRepo[F[_]] {
   def findByUserCode(userCode: String): F[Option[DeviceCode]]
   def create(cmd: CreateDeviceCode): F[DeviceCode]
   def deleteByUserCode(userCode: String): F[Unit]
-  def deleteExpired: F[Unit]
+
+  /**
+    * Deletes every expired row and returns how many there were.
+    */
+  def deleteExpired: F[Long]
 
 }
 
@@ -50,8 +54,18 @@ object DeviceCodeRepo {
     val deleteByUserCode: Command[String] =
       sql"DELETE FROM idmgmt.device_codes WHERE user_code = $text".command
 
+    // At most one batch, so that a large backlog doesn't hold its locks for long. SKIP LOCKED lets
+    // several servers clean up at the same time.
     val deleteExpired: Command[Void] =
-      sql"DELETE FROM idmgmt.device_codes WHERE expiration < now()".command
+      sql"""
+        DELETE FROM idmgmt.device_codes WHERE user_code IN (
+          SELECT user_code FROM idmgmt.device_codes
+          WHERE expiration < now()
+          ORDER BY expiration
+          LIMIT #${ExpiredRows.BatchSize.toString}
+          FOR UPDATE SKIP LOCKED
+        )
+      """.command
 
   }
 
@@ -97,9 +111,9 @@ object DeviceCodeRepo {
           pDeleteByUserCode.execute(uc).void
         )
 
-      def deleteExpired: F[Unit] =
+      def deleteExpired: F[Long] =
         Instrumented.trace("DeviceCodeRepo.deleteExpired", m)(
-          pDeleteExpired.execute(Void).void
+          ExpiredRows.deleteAll(pDeleteExpired.execute(Void))
         )
 
     }

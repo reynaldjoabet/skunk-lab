@@ -282,5 +282,7 @@ case class CreateServerSideSession(
     subjectId: String,
     sessionId: Option[String],
     displayName: Option[String],
+    // None: the session never expires by itself.
+    expires: Option[OffsetDateTime],
     data: String
 )

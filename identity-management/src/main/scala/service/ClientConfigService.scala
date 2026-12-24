@@ -49,12 +49,15 @@ object ClientConfigService {
           redirectUris: List[String]
       ): F[Client] =
         Instrumented.trace("ClientConfigService.registerClient", met) {
-          for {
-            c <- clients.create(cmd)
-            _ <- scopes.traverse_(scope => clients.addScope(c.id, scope))
-            _ <- grantTypes.traverse_(gt => clients.addGrantType(c.id, gt))
-            _ <- redirectUris.traverse_(uri => clients.addRedirectUri(c.id, uri))
-          } yield c
+          // All or nothing: a client without its redirect URIs or grant types must not stay behind.
+          s.transaction.surround(
+            for {
+              c <- clients.create(cmd)
+              _ <- clients.addScopes(c.id, scopes)
+              _ <- clients.addGrantTypes(c.id, grantTypes)
+              _ <- clients.addRedirectUris(c.id, redirectUris)
+            } yield c
+          )
         }
 
       def deleteClient(id: Int): F[Unit] =
