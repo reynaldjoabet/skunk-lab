@@ -28,7 +28,6 @@ trait TransactionRepo[F[_]] {
       ipAddress: Option[String]
   ): F[Transaction]
 
-
   /**
     * Completes a pending transaction and returns it as it is afterwards.
     */

@@ -166,10 +166,10 @@ class TransferServiceSuite extends DatabaseSuite(TypingStrategy.SearchPath) {
   database.test("a transfer over the daily limit is refused and leaves nothing behind") { db =>
     db.session.use { s =>
       for {
-        from  <- openAccount(s, 50000)
-        to    <- openAccount(s, 0)
-        svc   <- TransferServiceV2.fromSession(s, silent)
-        ten   <- (1 to 11).toList.traverse(n =>
+        from <- openAccount(s, 50000)
+        to   <- openAccount(s, 0)
+        svc  <- TransferServiceV2.fromSession(s, silent)
+        ten  <- (1 to 11).toList.traverse(n =>
                  svc.transfer(request(from, to, Amount(1000), s"k-$n")).attempt
                )
         left <- balance(s, from)
@@ -186,10 +186,10 @@ class TransferServiceSuite extends DatabaseSuite(TypingStrategy.SearchPath) {
   database.test("history has each transaction once, newest first, and pages continue") { db =>
     db.session.use { s =>
       for {
-        a       <- openAccount(s, 100)
-        b       <- openAccount(s, 100)
-        svc     <- TransferService.fromSession(s)
-        sent    <- (1 to 5).toList.traverse { n =>
+        a    <- openAccount(s, 100)
+        b    <- openAccount(s, 100)
+        svc  <- TransferService.fromSession(s)
+        sent <- (1 to 5).toList.traverse { n =>
                   val (from, to) = if (n % 2 == 0) (a, b) else (b, a)
                   svc.transfer(request(from, to, Amount(1), s"k-$n"))
                 }

@@ -33,7 +33,9 @@ object KeyRepo {
       sql"SELECT #$cols FROM idmgmt.keys WHERE id = $text".query(signingKey)
 
     val findByUse: Query[String, SigningKey] =
-      sql"SELECT #$cols FROM idmgmt.keys WHERE use = $text ORDER BY created DESC, id".query(signingKey)
+      sql"SELECT #$cols FROM idmgmt.keys WHERE use = $text ORDER BY created DESC, id".query(
+        signingKey
+      )
 
     val insert: Query[
       String *: Int *: Option[String] *: String *: Boolean *: Boolean *: String *: EmptyTuple,

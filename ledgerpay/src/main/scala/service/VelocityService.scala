@@ -17,8 +17,8 @@ trait VelocityService[F[_]] {
 
   /**
     * Checks a transfer against the owner's limits. `transferId` is the transfer itself, which is
-    * already stored and must not be counted twice. The caller holds the lock on the account, so that
-    * two transfers can't both use the last of the limit.
+    * already stored and must not be counted twice. The caller holds the lock on the account, so
+    * that two transfers can't both use the last of the limit.
     */
   def checkDailyLimit(
       accountId: UUID,

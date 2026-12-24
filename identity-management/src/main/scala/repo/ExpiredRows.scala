@@ -10,7 +10,8 @@ private[repo] object ExpiredRows {
   inline val BatchSize = 1000
 
   /**
-    * Repeats a delete of at most BatchSize rows until one finds fewer. Each batch commits by itself.
+    * Repeats a delete of at most BatchSize rows until one finds fewer. Each batch commits by
+    * itself.
     */
   def deleteAll[F[_]: Monad](deleteBatch: F[Completion]): F[Long] =
     0L.tailRecM { deleted =>

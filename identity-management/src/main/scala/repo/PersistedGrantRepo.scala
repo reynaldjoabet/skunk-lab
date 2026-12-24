@@ -20,8 +20,8 @@ trait PersistedGrantRepo[F[_]] {
   def create(cmd: CreatePersistedGrant): F[PersistedGrant]
 
   /**
-    * Uses up a one-time grant (an authorization code, a refresh token). Of several requests with the
-    * same key only one gets the grant; the others get None, as for an expired or unknown key.
+    * Uses up a one-time grant (an authorization code, a refresh token). Of several requests with
+    * the same key only one gets the grant; the others get None, as for an expired or unknown key.
     */
   def consume(key: String): F[Option[PersistedGrant]]
   def deleteByKey(key: String): F[Unit]

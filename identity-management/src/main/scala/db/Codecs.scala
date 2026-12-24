@@ -17,7 +17,9 @@ object Codecs {
       timestamptz *: timestamptz.opt *: timestamptz.opt *: bool).to[ApiResource]
 
   val client: Decoder[Client] =
-    (int4 *: varchar(200) *: varchar(200).opt *: varchar(200) *: bool *: varchar(1000).opt *: varchar(2000).opt *: varchar(2000).opt *:
+    (int4 *: varchar(200) *: varchar(200).opt *: varchar(200) *: bool *: varchar(
+      1000
+    ).opt *: varchar(2000).opt *: varchar(2000).opt *:
       bool *: bool *: bool *: bool *: bool *:
       int4 *: int4 *: int4 *:
       int4 *: int4 *: int4 *: int4 *:

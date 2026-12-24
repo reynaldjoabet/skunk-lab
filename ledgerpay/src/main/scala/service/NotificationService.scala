@@ -44,12 +44,12 @@ object NotificationService {
       //  creates a reusable typed channel with both send (contramap) and receive (map) transformations baked in.
       private val channel: Channel[F, BalanceChangeEvent, Option[BalanceChangeEvent]] =
         listenerSession
-          .channel(id"balance_changes")
+          .channel(ident"balance_changes")
           .contramap[BalanceChangeEvent](e => e.asJson.noSpaces) // encode on send
           .map(str => decode[BalanceChangeEvent](str).toOption)  // decode on receive
 
       def publishBalanceChange(event: BalanceChangeEvent): F[Unit] =
-        writerSession.channel(id"balance_changes").notify(event.asJson.noSpaces)
+        writerSession.channel(ident"balance_changes").notify(event.asJson.noSpaces)
 
       def subscribeBalanceChanges: Stream[F, BalanceChangeEvent] =
         channel.listen(256).map(_.value).unNone

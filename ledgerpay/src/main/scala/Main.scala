@@ -29,9 +29,9 @@ object Main extends IOApp {
       }
       .use { case (otel, (tracer, meter)) =>
         given TracerProvider[IO] = otel.tracerProvider
-        given MeterProvider[IO] = otel.meterProvider
-        given Tracer[IO] = tracer
-        given Meter[IO] = meter
+        given MeterProvider[IO]  = otel.meterProvider
+        given Tracer[IO]         = tracer
+        given Meter[IO]          = meter
 
         Resource
           .eval(loadDbConfig)

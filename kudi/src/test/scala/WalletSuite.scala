@@ -32,9 +32,10 @@ class WalletSuite extends DatabaseSuite(TypingStrategy.BuiltinsOnly) {
       wallet <- WalletService
                   .fromSession(s)
                   .flatMap(_.createWallet(user.userId, currency, WalletTypeId.Personal))
-      _ <- s.execute(
-             sql"UPDATE wallets SET balance = $int4, hold_amount = $int4, status_id = 2 WHERE wallet_id = $int8".command
-           )((balance, held, wallet.walletId))
+      _ <-
+        s.execute(
+          sql"UPDATE wallets SET balance = $int4, hold_amount = $int4, status_id = 2 WHERE wallet_id = $int8".command
+        )((balance, held, wallet.walletId))
     } yield wallet.walletId
 
   private def balance(s: Session[IO], id: Long): IO[BigDecimal] =
@@ -71,9 +72,10 @@ class WalletSuite extends DatabaseSuite(TypingStrategy.BuiltinsOnly) {
   database.test("a transfer moves the money, writes both ledger entries and completes") { db =>
     db.session.use { s =>
       for {
-        from   <- openWallet(s, 100)
-        to     <- openWallet(s, 0)
-        txn    <- TransferService.fromSession(s).flatMap(_.transfer(request(from, to, Amount(30), "r")))
+        from <- openWallet(s, 100)
+        to   <- openWallet(s, 0)
+        txn  <-
+          TransferService.fromSession(s).flatMap(_.transfer(request(from, to, Amount(30), "r")))
         left   <- (balance(s, from), balance(s, to)).tupled
         ledger <- LedgerRepo.fromSession(s).flatMap(_.findByTxn(txn.txnId, txn.createdAt))
         listed <- TransactionRepo.fromSession(s).flatMap(_.findByWallet(to, 10))
@@ -195,9 +197,11 @@ class WalletSuite extends DatabaseSuite(TypingStrategy.BuiltinsOnly) {
         session <- auth.createSession(user.userId, Array(9), "10.0.0.1", None, None, 24)
         tokens  <- TokenRepo.fromSession(s)
         _       <- tokens.createRefreshToken(session, user.userId, hash, "family", 1)
-        used    <- List.fill(8)(()).parTraverse(_ =>
-                  db.session.use(TokenRepo.fromSession(_).flatMap(_.consumeRefreshToken(hash)))
-                )
+        used    <- List
+                  .fill(8)(())
+                  .parTraverse(_ =>
+                    db.session.use(TokenRepo.fromSession(_).flatMap(_.consumeRefreshToken(hash)))
+                  )
       } yield assertEquals(used.flatten.size, 1)
     }
   }

@@ -41,7 +41,8 @@ trait AuditRepo[F[_]] {
 object AuditRepo {
 
   private val auditEntry: Decoder[AuditEntry] =
-    (int8 *: varchar(50) *: uuid *: varchar(50) *: uuid.opt *: jsonb.opt *: timestamptz).to[AuditEntry]
+    (int8 *: varchar(50) *: uuid *: varchar(50) *: uuid.opt *: jsonb.opt *: timestamptz)
+      .to[AuditEntry]
 
   private object SQL {
 

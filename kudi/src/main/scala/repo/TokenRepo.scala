@@ -42,7 +42,6 @@ trait TokenRepo[F[_]] {
       rateLimitRpm: Int
   ): F[ApiKey]
 
-
   /**
     * The usable key with this SHA-256 hash. Not looked up by prefix: that is the same for many keys
     * ("pk_live_") and proves nothing.
@@ -100,7 +99,7 @@ object TokenRepo {
     ] =
       sql"""
         INSERT INTO auth.api_keys (user_id, key_prefix, key_hash, name, scopes, rate_limit_rpm)
-        VALUES ($int8, $bpchar(8), $bytea, $text, $textList, $int4)
+        VALUES ($int8, ${bpchar(8)}, $bytea, $text, $textList, $int4)
         RETURNING #$apiKeyCols
       """.query(apiKey)
 

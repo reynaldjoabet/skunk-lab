@@ -7,8 +7,8 @@ import skunk.{Session, TypingStrategy}
 import testkit.DatabaseSuite
 
 /**
-  * Each repository prepares its statements when it is built, and Skunk then compares every parameter
-  * and column type with the real schema.
+  * Each repository prepares its statements when it is built, and Skunk then compares every
+  * parameter and column type with the real schema.
   */
 class StatementsSuite extends DatabaseSuite(TypingStrategy.BuiltinsOnly) {
 

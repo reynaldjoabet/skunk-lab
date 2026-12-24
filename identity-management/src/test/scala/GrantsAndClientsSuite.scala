@@ -37,9 +37,11 @@ class GrantsAndClientsSuite extends DatabaseSuite(TypingStrategy.BuiltinsOnly) {
         time   <- now
         grants <- GrantService.fromSession(s)
         _      <- grants.storeGrant(grant("code", time.plusMinutes(5)))
-        used   <- List.fill(8)(()).parTraverse(_ =>
-                  db.session.use(GrantService.fromSession(_).flatMap(_.consumeGrant("code")))
-                )
+        used   <- List
+                  .fill(8)(())
+                  .parTraverse(_ =>
+                    db.session.use(GrantService.fromSession(_).flatMap(_.consumeGrant("code")))
+                  )
       } yield assertEquals(used.flatten.size, 1)
     }
   }
@@ -58,9 +60,9 @@ class GrantsAndClientsSuite extends DatabaseSuite(TypingStrategy.BuiltinsOnly) {
   database.test("cleaning up deletes every expired grant, over several batches, and no other") { db =>
     db.session.use { s =>
       for {
-        time    <- now
-        grants  <- GrantService.fromSession(s)
-        _       <- s.execute(sql"""
+        time   <- now
+        grants <- GrantService.fromSession(s)
+        _      <- s.execute(sql"""
                INSERT INTO idmgmt.persisted_grants (key, type, client_id, creation_time, expiration, data)
                SELECT 'old-' || n, 'code', 'client', now(), now() - interval '1 hour', ''
                FROM generate_series(1, 2500) n
@@ -110,8 +112,8 @@ class GrantsAndClientsSuite extends DatabaseSuite(TypingStrategy.BuiltinsOnly) {
   database.test("registering a client stores its scopes, grant types and redirect URIs") { db =>
     db.session.use { s =>
       for {
-        clients  <- ClientConfigService.fromSession(s)
-        stored   <- clients.registerClient(
+        clients <- ClientConfigService.fromSession(s)
+        stored  <- clients.registerClient(
                     client,
                     List("openid", "profile", "openid"),
                     List("authorization_code"),

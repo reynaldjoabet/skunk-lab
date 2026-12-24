@@ -31,9 +31,9 @@ object Main extends IOApp.Simple {
       }
       .use { case (otel, (tracer, meter)) =>
         given TracerProvider[IO] = otel.tracerProvider
-        given MeterProvider[IO] = otel.meterProvider
-        given Tracer[IO] = tracer
-        given Meter[IO] = meter
+        given MeterProvider[IO]  = otel.meterProvider
+        given Tracer[IO]         = tracer
+        given Meter[IO]          = meter
 
         // Inside IO so a bad/missing env var fails with a clear error rather
         // than an ExceptionInInitializerError from Main's constructor.

@@ -19,7 +19,7 @@ def getTelemetry[F[_]: Async: LiftIO]: Resource[F, (TracerProvider[F], MeterProv
 // Production: use a connection pool (no-op telemetry here)
 def sessionPool: Resource[IO, Resource[IO, Session[IO]]] = {
   given TracerProvider[IO] = TracerProvider.noop
-  given MeterProvider[IO] = MeterProvider.noop
+  given MeterProvider[IO]  = MeterProvider.noop
   Session
     .Builder[IO]
     .withHost("db.example.com")
@@ -35,7 +35,7 @@ def sessionPool: Resource[IO, Resource[IO, Session[IO]]] = {
 def run(args: List[String]): IO[ExitCode] =
   getTelemetry[IO].use { case (tracerProvider, meterProvider) =>
     given TracerProvider[IO] = tracerProvider
-    given MeterProvider[IO] = meterProvider
+    given MeterProvider[IO]  = meterProvider
     // now Session.Builder[IO] picks up real tracing + metrics
     IO.pure(ExitCode.Success)
   }

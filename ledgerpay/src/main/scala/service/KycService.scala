@@ -49,7 +49,7 @@ object KycService {
               for {
                 found <- users.updateKycLevel(userId, newLevel)
                 _     <- MonadCancelThrow[F].raiseError(UserNotFound(userId)).unlessA(found)
-                _ <- audit.log(
+                _     <- audit.log(
                        entityType = "user",
                        entityId = userId,
                        action = "kyc_upgrade",

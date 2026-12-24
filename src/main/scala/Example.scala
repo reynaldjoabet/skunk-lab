@@ -107,14 +107,14 @@ object Example {
   // producer side — open a session, send NOTIFY jobs_changed, 'queued'
   def enqueueJob: IO[Unit] =
     sessions.use { s =>
-      val jobs: Channel[IO, String, String] = s.channel(id"jobs_changed")
+      val jobs: Channel[IO, String, String] = s.channel(ident"jobs_changed")
       jobs.notify("queued")
     }
 
   // consumer side — one long-lived session
   def runJobConsumer: IO[Unit] =
     sessions.use { s =>
-      s.channel(id"jobs_changed")
+      s.channel(ident"jobs_changed")
         .listen(maxQueued = 1024) // Stream[IO, Notification[String]]
         .evalMap(n => processJob(n.value))
         .compile

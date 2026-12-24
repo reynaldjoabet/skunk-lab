@@ -13,9 +13,12 @@ final class FitsMoneyColumn
 object FitsMoneyColumn {
 
   given Constraint[BigDecimal, FitsMoneyColumn] {
+
     override inline def test(inline value: BigDecimal): Boolean =
       value.scale <= 4 && value.precision - value.scale <= 14
+
     override inline def message: String = "Should have at most 14 digits and 4 decimals"
+
   }
 
 }

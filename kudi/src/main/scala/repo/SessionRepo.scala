@@ -34,6 +34,7 @@ trait SessionRepo[F[_]] {
       reasonId: SessionRevokeReasonId,
       except: Option[Long] = None
   ): F[Int]
+
   def findActiveSessions(userId: Long): F[List[AuthSession]]
   def touchSession(sessionId: Long): F[Unit]
   def findById(sessionId: Long): F[Option[AuthSession]]

@@ -15,8 +15,8 @@ import skunk.Session
 trait TransferService[F[_]] {
 
   /**
-    * Every movement runs once per reference id: a repeated request gets the original transaction, and
-    * a reference id used for another movement fails with ReferenceReused.
+    * Every movement runs once per reference id: a repeated request gets the original transaction,
+    * and a reference id used for another movement fails with ReferenceReused.
     */
   def transfer(req: TransferRequest): F[Transaction]
   def topUp(req: TopUpRequest): F[Transaction]
@@ -65,7 +65,8 @@ object TransferService {
 
     def isStoredAs(txn: Transaction): Boolean =
       txn.txnTypeId == txnTypeId && txn.sourceWalletId == source && txn.destWalletId == dest &&
-        txn.amount == amount.value && txn.sourceCurrency.orElse(txn.destCurrency)
+        txn.amount == amount.value && txn.sourceCurrency
+          .orElse(txn.destCurrency)
           .contains(currencyCode)
 
   }
@@ -143,8 +144,9 @@ object TransferService {
             .surround(
               txns.claimReference(movement.referenceId).flatMap {
                 case Some(stored) if movement.isStoredAs(stored) => (stored, false).pure[F]
-                case Some(_) => ReferenceReused(movement.referenceId).raiseError[F, (Transaction, Boolean)]
-                case None    => move(movement).map((_, true))
+                case Some(_)                                     =>
+                  ReferenceReused(movement.referenceId).raiseError[F, (Transaction, Boolean)]
+                case None => move(movement).map((_, true))
               }
             )
             // Counted after the commit, and not again for a repeated request.

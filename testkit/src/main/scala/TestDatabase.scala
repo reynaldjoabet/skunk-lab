@@ -13,7 +13,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.{DockerImageName, MountableFile}
 import org.typelevel.otel4s.metrics.MeterProvider
 import org.typelevel.otel4s.trace.TracerProvider
-import skunk.{Session, SSL, TypingStrategy}
+import skunk.{SSL, Session, TypingStrategy}
 
 /**
   * A database of its own for one test, with the service's migrations already applied.
