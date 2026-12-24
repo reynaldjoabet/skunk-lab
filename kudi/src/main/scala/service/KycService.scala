@@ -34,6 +34,9 @@ trait KycService[F[_]] {
 
 object KycService {
 
+  final case class NotAwaitingReview(documentId: Long)
+      extends Exception(s"KYC document $documentId doesn't exist or was already reviewed")
+
   def fromSession[F[_]: Temporal: Tracer](s: Session[F])(using
       Meter[F]
   ): F[KycService[F]] =
@@ -51,7 +54,7 @@ object KycService {
           fileHash: Array[Byte]
       ): F[KycDocument] =
         Instrumented.trace("KycService.submitDocument", m, Attribute("user.id", userId))(
-          for {
+          s.transaction.surround(for {
             doc <- docs.create(userId, documentType, fileReference, fileHash)
             _   <- users.updateKycStatus(userId, KycStatusId.Pending)
             _   <- audit.log(
@@ -63,7 +66,7 @@ object KycService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield doc
+          } yield doc)
         )
 
       def reviewDocument(
@@ -73,17 +76,10 @@ object KycService {
           rejectionReason: Option[String]
       ): F[Unit] =
         Instrumented.trace("KycService.reviewDocument", m, Attribute("document.id", documentId))(
-          for {
-            docOpt <- docs.findById(documentId)
-            doc    <- docOpt match {
-                     case Some(d) => d.pure[F]
-                     case None    =>
-                       MonadCancelThrow[F].raiseError(
-                         new Exception(s"KYC document $documentId not found")
-                       )
-                   }
-            _ <- docs.review(documentId, reviewerId, approved, rejectionReason)
-            _ <- if (approved) users.updateKycStatus(doc.userId, KycStatusId.Verified)
+          s.transaction.surround(for {
+            reviewed <- docs.review(documentId, reviewerId, approved, rejectionReason)
+            doc      <- reviewed.liftTo[F](NotAwaitingReview(documentId))
+            _        <- if (approved) users.updateKycStatus(doc.userId, KycStatusId.Verified)
                  else users.updateKycStatus(doc.userId, KycStatusId.Rejected)
             _ <- audit.log(
                    actorId = Some(reviewerId),
@@ -94,7 +90,7 @@ object KycService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
       def getUserDocuments(userId: Long): F[List[KycDocument]] =

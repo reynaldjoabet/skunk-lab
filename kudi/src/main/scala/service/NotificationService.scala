@@ -49,7 +49,7 @@ object NotificationService {
           isEnabled: Boolean
       ): F[Unit] =
         Instrumented.trace("NotificationService.updatePreference", m, Attribute("user.id", userId))(
-          for {
+          s.transaction.surround(for {
             _ <- repo.upsertPreference(userId, channelId, eventType, isEnabled)
             _ <- audit.log(
                    actorId = Some(userId),
@@ -60,7 +60,7 @@ object NotificationService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
       def getTemplate(code: String): F[Option[NotificationTemplate]] =

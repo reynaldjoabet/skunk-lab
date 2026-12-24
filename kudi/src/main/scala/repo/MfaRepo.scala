@@ -48,7 +48,7 @@ object MfaRepo {
         .query(mfaMethod)
 
     val clearPrimary: Command[Long] =
-      sql"""UPDATE auth.mfa_methods SET is_primary = false WHERE user_id = $int8""".command
+      sql"""UPDATE auth.mfa_methods SET is_primary = false WHERE user_id = $int8 AND is_primary""".command
 
     val setPrimary: Command[Long *: Long *: EmptyTuple] =
       sql"""UPDATE auth.mfa_methods SET is_primary = true WHERE mfa_id = $int8 AND user_id = $int8""".command
@@ -94,22 +94,26 @@ object MfaRepo {
 
       def setPrimary(mfaId: Long, userId: Long): F[Unit] =
         Instrumented.trace("MfaRepo.setPrimary", m, Attribute("mfa.id", mfaId))(
-          pClearPrim.execute(userId) *> pSetPrimary.execute((mfaId, userId)).void
+          // One transaction: if the method isn't this user's, the old primary one stays.
+          s.transaction.surround(
+            pClearPrim.execute(userId) *>
+              Rows.expectOne("MfaRepo.setPrimary")(pSetPrimary.execute((mfaId, userId)))
+          )
         )
 
       def verify(mfaId: Long): F[Unit] =
         Instrumented.trace("MfaRepo.verify", m, Attribute("mfa.id", mfaId))(
-          pVerify.execute(mfaId).void
+          Rows.expectOne("MfaRepo.verify")(pVerify.execute(mfaId))
         )
 
       def markUsed(mfaId: Long): F[Unit] =
         Instrumented.trace("MfaRepo.markUsed", m, Attribute("mfa.id", mfaId))(
-          pMarkUsed.execute(mfaId).void
+          Rows.expectOne("MfaRepo.markUsed")(pMarkUsed.execute(mfaId))
         )
 
       def deleteMethod(mfaId: Long): F[Unit] =
         Instrumented.trace("MfaRepo.deleteMethod", m, Attribute("mfa.id", mfaId))(
-          pDelete.execute(mfaId).void
+          Rows.expectOne("MfaRepo.deleteMethod")(pDelete.execute(mfaId))
         )
 
     }

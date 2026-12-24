@@ -24,7 +24,12 @@ trait TokenRepo[F[_]] {
   ): F[RefreshToken]
 
   def findRefreshTokenByFamily(tokenFamily: String): F[List[RefreshToken]]
-  def markRefreshTokenUsed(tokenId: Long): F[Unit]
+
+  /**
+    * Uses up a refresh token. Of several requests with the same token only one gets it; the others
+    * get None, as for a revoked, expired or unknown token.
+    */
+  def consumeRefreshToken(tokenHash: Array[Byte]): F[Option[RefreshToken]]
   def revokeRefreshToken(tokenId: Long): F[Unit]
   def revokeRefreshTokenFamily(tokenFamily: String): F[Unit]
 
@@ -37,7 +42,12 @@ trait TokenRepo[F[_]] {
       rateLimitRpm: Int
   ): F[ApiKey]
 
-  def findApiKeyByPrefix(keyPrefix: String): F[Option[ApiKey]]
+
+  /**
+    * The usable key with this SHA-256 hash. Not looked up by prefix: that is the same for many keys
+    * ("pk_live_") and proves nothing.
+    */
+  def findApiKeyByHash(keyHash: Array[Byte]): F[Option[ApiKey]]
   def revokeApiKey(keyId: Long): F[Unit]
   def findApiKeysByUser(userId: Long): F[List[ApiKey]]
 
@@ -59,7 +69,7 @@ object TokenRepo {
     ] =
       sql"""
         INSERT INTO auth.refresh_tokens (session_id, user_id, token_hash, token_family, expires_at)
-        VALUES ($int8, $int8, $bytea, $text, now() + ($int4 || ' hours')::interval)
+        VALUES ($int8, $int8, $bytea, $text, now() + make_interval(hours => $int4))
         RETURNING #$refreshCols
       """.query(refreshToken)
 
@@ -70,8 +80,13 @@ object TokenRepo {
         ORDER BY created_at DESC
       """.query(refreshToken)
 
-    val markRefreshUsed: Command[Long] =
-      sql"""UPDATE auth.refresh_tokens SET used_at = now() WHERE token_id = $int8""".command
+    // Check and change in one statement: a read followed by a write would let two requests through.
+    val consumeRefresh: Query[Array[Byte], RefreshToken] =
+      sql"""
+        UPDATE auth.refresh_tokens SET used_at = now()
+        WHERE token_hash = $bytea AND used_at IS NULL AND NOT is_revoked AND expires_at > now()
+        RETURNING #$refreshCols
+      """.query(refreshToken)
 
     val revokeRefresh: Command[Long] =
       sql"""UPDATE auth.refresh_tokens SET is_revoked = true WHERE token_id = $int8""".command
@@ -89,10 +104,10 @@ object TokenRepo {
         RETURNING #$apiKeyCols
       """.query(apiKey)
 
-    val findApiKeyByPrefix: Query[String, ApiKey] =
+    val findApiKeyByHash: Query[Array[Byte], ApiKey] =
       sql"""
         SELECT #$apiKeyCols FROM auth.api_keys
-        WHERE key_prefix = $bpchar(8) AND is_active = true
+        WHERE key_hash = $bytea AND is_active AND (expires_at IS NULL OR expires_at > now())
       """.query(apiKey)
 
     val revokeApiKey: Command[Long] =
@@ -117,11 +132,11 @@ object TokenRepo {
       m               <- Instrumented.makeMetrics[F]("repo.token")
       pInsertRefresh  <- s.prepare(SQL.insertRefreshToken)
       pFindFamily     <- s.prepare(SQL.findRefreshByFamily)
-      pMarkUsed       <- s.prepare(SQL.markRefreshUsed)
+      pConsume        <- s.prepare(SQL.consumeRefresh)
       pRevokeRefresh  <- s.prepare(SQL.revokeRefresh)
       pRevokeFamily   <- s.prepare(SQL.revokeRefreshFamily)
       pInsertApiKey   <- s.prepare(SQL.insertApiKey)
-      pFindKeyPrefix  <- s.prepare(SQL.findApiKeyByPrefix)
+      pFindKeyByHash  <- s.prepare(SQL.findApiKeyByHash)
       pRevokeKey      <- s.prepare(SQL.revokeApiKey)
       pFindKeysByUser <- s.prepare(SQL.findApiKeysByUser)
     } yield new TokenRepo[F] {
@@ -142,9 +157,9 @@ object TokenRepo {
           pFindFamily.stream(tokenFamily, 64).compile.toList
         )
 
-      def markRefreshTokenUsed(tokenId: Long): F[Unit] =
-        Instrumented.trace("TokenRepo.markRefreshTokenUsed", m, Attribute("token.id", tokenId))(
-          pMarkUsed.execute(tokenId).void
+      def consumeRefreshToken(tokenHash: Array[Byte]): F[Option[RefreshToken]] =
+        Instrumented.trace("TokenRepo.consumeRefreshToken", m)(
+          pConsume.option(tokenHash)
         )
 
       def revokeRefreshToken(tokenId: Long): F[Unit] =
@@ -169,9 +184,9 @@ object TokenRepo {
           pInsertApiKey.unique((userId, keyPrefix, keyHash, name, scopes, rateLimitRpm))
         )
 
-      def findApiKeyByPrefix(keyPrefix: String): F[Option[ApiKey]] =
-        Instrumented.trace("TokenRepo.findApiKeyByPrefix", m)(
-          pFindKeyPrefix.option(keyPrefix)
+      def findApiKeyByHash(keyHash: Array[Byte]): F[Option[ApiKey]] =
+        Instrumented.trace("TokenRepo.findApiKeyByHash", m)(
+          pFindKeyByHash.option(keyHash)
         )
 
       def revokeApiKey(keyId: Long): F[Unit] =

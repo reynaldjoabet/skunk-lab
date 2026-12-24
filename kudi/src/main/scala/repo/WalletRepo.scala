@@ -17,11 +17,25 @@ trait WalletRepo[F[_]] {
 
   def create(userId: Long, currencyCode: String, walletTypeId: WalletTypeId): F[Wallet]
   def findById(id: Long): F[Option[Wallet]]
-  def findByIdForUpdate(id: Long): F[Option[Wallet]]
+
+  /**
+    * Locks the wallets until the transaction ends, always in the same order, so that two opposite
+    * transfers can't deadlock. Returns the ones that exist.
+    */
+  def lockPair(a: Long, b: Long): F[List[Wallet]]
   def findByUser(userId: Long): F[List[Wallet]]
   def findByUserAndCurrency(userId: Long, currencyCode: String): F[Option[Wallet]]
-  def debit(id: Long, amount: BigDecimal): F[Wallet]
-  def credit(id: Long, amount: BigDecimal): F[Wallet]
+
+  /**
+    * Takes the amount out if the wallet is active, has this currency and holds enough that isn't on
+    * hold. None if not.
+    */
+  def debit(id: Long, amount: Amount, currencyCode: String): F[Option[Wallet]]
+
+  /**
+    * Adds the amount if the wallet is active and has this currency. None if not.
+    */
+  def credit(id: Long, amount: Amount, currencyCode: String): F[Option[Wallet]]
   def freeze(id: Long): F[Unit]
 
 }
@@ -43,8 +57,13 @@ object WalletRepo {
     val findById: Query[Long, Wallet] =
       sql"SELECT #$cols FROM wallets WHERE wallet_id = $int8".query(wallet)
 
-    val findByIdForUpdate: Query[Long, Wallet] =
-      sql"SELECT #$cols FROM wallets WHERE wallet_id = $int8 FOR UPDATE".query(wallet)
+    // NO KEY: a plain FOR UPDATE would also block inserting rows that refer to the wallet.
+    val lockPair: Query[Long *: Long *: EmptyTuple, Wallet] =
+      sql"""
+        SELECT #$cols FROM wallets WHERE wallet_id IN ($int8, $int8)
+        ORDER BY wallet_id
+        FOR NO KEY UPDATE
+      """.query(wallet)
 
     val findByUser: Query[Long, Wallet] =
       sql"SELECT #$cols FROM wallets WHERE user_id = $int8 ORDER BY created_at".query(wallet)
@@ -57,16 +76,17 @@ object WalletRepo {
     val debit =
       sql"""
         UPDATE wallets
-        SET balance = balance - $numeric, lifetime_out = lifetime_out + $numeric
-        WHERE wallet_id = $int8 AND balance >= $numeric AND status_id = 2
+        SET balance = balance - $amount, lifetime_out = lifetime_out + $amount
+        WHERE wallet_id = $int8 AND status_id = 2 AND currency_code = $text
+          AND balance - hold_amount >= $amount
         RETURNING #$cols
       """.query(wallet)
 
     val credit =
       sql"""
         UPDATE wallets
-        SET balance = balance + $numeric, lifetime_in = lifetime_in + $numeric
-        WHERE wallet_id = $int8 AND status_id = 2
+        SET balance = balance + $amount, lifetime_in = lifetime_in + $amount
+        WHERE wallet_id = $int8 AND status_id = 2 AND currency_code = $text
         RETURNING #$cols
       """.query(wallet)
 
@@ -82,7 +102,7 @@ object WalletRepo {
       m          <- Instrumented.makeMetrics[F]("repo.wallet")
       pInsert    <- s.prepare(SQL.insert)
       pFind      <- s.prepare(SQL.findById)
-      pLock      <- s.prepare(SQL.findByIdForUpdate)
+      pLock      <- s.prepare(SQL.lockPair)
       pByUser    <- s.prepare(SQL.findByUser)
       pByUserCcy <- s.prepare(SQL.findByUserAndCurrency)
       pDebit     <- s.prepare(SQL.debit)
@@ -100,9 +120,9 @@ object WalletRepo {
           pFind.option(id)
         )
 
-      def findByIdForUpdate(id: Long): F[Option[Wallet]] =
-        Instrumented.trace("WalletRepo.findByIdForUpdate", m, Attribute("wallet.id", id))(
-          pLock.option(id)
+      def lockPair(a: Long, b: Long): F[List[Wallet]] =
+        Instrumented.trace("WalletRepo.lockPair", m)(
+          pLock.stream((a, b), 2).compile.toList
         )
 
       def findByUser(userId: Long): F[List[Wallet]] =
@@ -115,35 +135,19 @@ object WalletRepo {
           pByUserCcy.option((userId, currencyCode))
         )
 
-      def debit(id: Long, amount: BigDecimal): F[Wallet] =
+      def debit(id: Long, amount: Amount, currencyCode: String): F[Option[Wallet]] =
         Instrumented.trace("WalletRepo.debit", m, Attribute("wallet.id", id))(
-          pDebit
-            .option((amount, amount, id, amount))
-            .flatMap {
-              case Some(w) => w.pure[F]
-              case None    =>
-                MonadCancelThrow[F].raiseError(
-                  new Exception(s"Debit failed: wallet $id insufficient funds or not active")
-                )
-            }
+          pDebit.option((amount, amount, id, currencyCode, amount))
         )
 
-      def credit(id: Long, amount: BigDecimal): F[Wallet] =
+      def credit(id: Long, amount: Amount, currencyCode: String): F[Option[Wallet]] =
         Instrumented.trace("WalletRepo.credit", m, Attribute("wallet.id", id))(
-          pCredit
-            .option((amount, amount, id))
-            .flatMap {
-              case Some(w) => w.pure[F]
-              case None    =>
-                MonadCancelThrow[F].raiseError(
-                  new Exception(s"Credit failed: wallet $id not active")
-                )
-            }
+          pCredit.option((amount, amount, id, currencyCode))
         )
 
       def freeze(id: Long): F[Unit] =
         Instrumented.trace("WalletRepo.freeze", m, Attribute("wallet.id", id))(
-          pFreeze.execute(id).void
+          Rows.expectOne("WalletRepo.freeze")(pFreeze.execute(id))
         )
 
     }

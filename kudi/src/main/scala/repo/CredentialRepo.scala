@@ -25,7 +25,7 @@ object CredentialRepo {
   private object SQL {
 
     val verifyPassword: Query[String *: String *: EmptyTuple, PasswordVerifyResult] =
-      sql"""SELECT * FROM auth.verify_password($text, $text)""".query(passwordVerifyResult)
+      sql"""SELECT * FROM auth.verify_password($text::citext, $text)""".query(passwordVerifyResult)
 
     val changePassword: Command[String *: Long *: EmptyTuple] =
       sql"""
@@ -52,7 +52,7 @@ object CredentialRepo {
 
       def changePassword(userId: Long, newHash: String): F[Unit] =
         Instrumented.trace("CredentialRepo.changePassword", m, Attribute("user.id", userId))(
-          pChange.execute((newHash, userId)).void
+          Rows.expectOne("CredentialRepo.changePassword")(pChange.execute((newHash, userId)))
         )
 
     }

@@ -286,7 +286,7 @@ case class AuditLogEntry(
 case class TransferRequest(
     sourceWalletId: Long,
     destWalletId: Long,
-    amount: BigDecimal,
+    amount: Amount,
     currencyCode: String,
     referenceId: String,
     description: Option[String]
@@ -294,7 +294,7 @@ case class TransferRequest(
 
 case class TopUpRequest(
     destWalletId: Long,
-    amount: BigDecimal,
+    amount: Amount,
     currencyCode: String,
     referenceId: String,
     description: Option[String]
@@ -302,7 +302,7 @@ case class TopUpRequest(
 
 case class WithdrawalRequest(
     sourceWalletId: Long,
-    amount: BigDecimal,
+    amount: Amount,
     currencyCode: String,
     referenceId: String,
     description: Option[String]

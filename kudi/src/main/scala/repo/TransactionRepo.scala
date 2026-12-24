@@ -18,7 +18,7 @@ trait TransactionRepo[F[_]] {
   def create(
       sourceWalletId: Option[Long],
       destWalletId: Option[Long],
-      amount: BigDecimal,
+      amount: Amount,
       feeAmount: BigDecimal,
       txnTypeId: TxnTypeId,
       sourceCurrency: Option[String],
@@ -28,7 +28,11 @@ trait TransactionRepo[F[_]] {
       ipAddress: Option[String]
   ): F[Transaction]
 
-  def complete(txnId: Long, createdAt: java.time.OffsetDateTime): F[Unit]
+
+  /**
+    * Completes a pending transaction and returns it as it is afterwards.
+    */
+  def complete(txnId: Long, createdAt: java.time.OffsetDateTime): F[Transaction]
   def fail(txnId: Long, createdAt: java.time.OffsetDateTime, reason: String): F[Unit]
   def findByReference(referenceId: String): F[Option[Transaction]]
 
@@ -53,7 +57,7 @@ object TransactionRepo {
   private object SQL {
 
     val insert: Query[
-      Option[Long] *: Option[Long] *: BigDecimal *: BigDecimal *: Short *: Option[String] *:
+      Option[Long] *: Option[Long] *: Amount *: BigDecimal *: Short *: Option[String] *:
         Option[String] *: String *: Option[String] *:
         Option[
           String
@@ -67,7 +71,7 @@ object TransactionRepo {
             source_wallet_id, dest_wallet_id, amount, fee_amount, txn_type_id,
             source_currency, dest_currency, reference_id, description, ip_address
           ) VALUES (
-            ${int8.opt}, ${int8.opt}, $numeric, $numeric, $int2,
+            ${int8.opt}, ${int8.opt}, $amount, $money, $int2,
             ${text.opt}, ${text.opt}, $text, ${text.opt}, ${text.opt}::inet
           )
           RETURNING #$cols
@@ -80,16 +84,17 @@ object TransactionRepo {
         SELECT * FROM t
       """.query(transaction)
 
-    val complete: Command[Long *: java.time.OffsetDateTime *: EmptyTuple] =
+    val complete: Query[Long *: java.time.OffsetDateTime *: EmptyTuple, Transaction] =
       sql"""
         UPDATE transactions SET status_id = 3, completed_at = now()
-        WHERE txn_id = $int8 AND created_at = $timestamptz
-      """.command
+        WHERE txn_id = $int8 AND created_at = $timestamptz AND status_id = 1
+        RETURNING #$cols
+      """.query(transaction)
 
     val fail: Command[String *: Long *: java.time.OffsetDateTime *: EmptyTuple] =
       sql"""
         UPDATE transactions SET status_id = 4, failure_reason = $text
-        WHERE txn_id = $int8 AND created_at = $timestamptz
+        WHERE txn_id = $int8 AND created_at = $timestamptz AND status_id = 1
       """.command
 
     // transaction_references holds the partition key, so the lookup touches one partition.
@@ -116,13 +121,24 @@ object TransactionRepo {
       sql"SELECT #$cols FROM transactions WHERE txn_id = $int8 AND created_at = $timestamptz"
         .query(transaction)
 
-    val findByWallet: Query[Long *: Long *: Int *: EmptyTuple, Transaction] =
+    // Two branches rather than OR: each reads the newest rows straight from its own
+    // (wallet, created_at) index. The second leaves out rows the first already returned.
+    val findByWallet: Query[Long *: Int *: EmptyTuple, Transaction] =
       sql"""
-        SELECT #$cols FROM transactions
-        WHERE source_wallet_id = $int8 OR dest_wallet_id = $int8
+        (SELECT #$cols FROM transactions
+         WHERE source_wallet_id = $int8
+         ORDER BY created_at DESC LIMIT $int4)
+        UNION ALL
+        (SELECT #$cols FROM transactions
+         WHERE dest_wallet_id = $int8 AND source_wallet_id IS DISTINCT FROM $int8
+         ORDER BY created_at DESC LIMIT $int4)
         ORDER BY created_at DESC
         LIMIT $int4
-      """.query(transaction)
+      """
+        .query(transaction)
+        .contramap[Long *: Int *: EmptyTuple] { case (id, limit) =>
+          (id, limit, id, id, limit, limit)
+        }
 
   }
 
@@ -143,7 +159,7 @@ object TransactionRepo {
       def create(
           sourceWalletId: Option[Long],
           destWalletId: Option[Long],
-          amount: BigDecimal,
+          amount: Amount,
           feeAmount: BigDecimal,
           txnTypeId: TxnTypeId,
           sourceCurrency: Option[String],
@@ -169,14 +185,14 @@ object TransactionRepo {
           )
         )
 
-      def complete(txnId: Long, createdAt: java.time.OffsetDateTime): F[Unit] =
+      def complete(txnId: Long, createdAt: java.time.OffsetDateTime): F[Transaction] =
         Instrumented.trace("TransactionRepo.complete", m, Attribute("txn.id", txnId))(
-          pComplete.execute((txnId, createdAt)).void
+          pComplete.unique((txnId, createdAt))
         )
 
       def fail(txnId: Long, createdAt: java.time.OffsetDateTime, reason: String): F[Unit] =
         Instrumented.trace("TransactionRepo.fail", m, Attribute("txn.id", txnId))(
-          pFail.execute((reason, txnId, createdAt)).void
+          Rows.expectOne("TransactionRepo.fail")(pFail.execute((reason, txnId, createdAt)))
         )
 
       def findByReference(referenceId: String): F[Option[Transaction]] =
@@ -209,7 +225,7 @@ object TransactionRepo {
 
       def findByWallet(walletId: Long, limit: Int): F[List[kudi.domain.Transaction]] =
         Instrumented.trace("TransactionRepo.findByWallet", m, Attribute("wallet.id", walletId))(
-          pFindByWallet.stream((walletId, walletId, limit), 64).compile.toList
+          pFindByWallet.stream((walletId, limit), 64).compile.toList
         )
 
     }

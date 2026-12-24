@@ -102,7 +102,7 @@ object AuthService {
           ttlHours: Int
       ): F[Long] =
         Instrumented.trace("AuthService.createSession", met, Attribute("user.id", userId))(
-          for {
+          s.transaction.surround(for {
             sid <-
               sessions.createSession(
                 userId,
@@ -121,12 +121,12 @@ object AuthService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield sid
+          } yield sid)
         )
 
       def revokeSession(sessionId: Long, reasonId: SessionRevokeReasonId): F[Unit] =
         Instrumented.trace("AuthService.revokeSession", met, Attribute("session.id", sessionId))(
-          for {
+          s.transaction.surround(for {
             _ <- sessions.revokeSession(sessionId, reasonId)
             _ <- audit.log(
                    actorId = None,
@@ -137,12 +137,12 @@ object AuthService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
       def revokeAllSessions(userId: Long, reasonId: SessionRevokeReasonId): F[Int] =
         Instrumented.trace("AuthService.revokeAllSessions", met, Attribute("user.id", userId))(
-          for {
+          s.transaction.surround(for {
             count <- sessions.revokeAllSessions(userId, reasonId)
             _     <- audit.log(
                    actorId = Some(userId),
@@ -153,7 +153,7 @@ object AuthService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield count
+          } yield count)
         )
 
       def getActiveSessions(userId: Long): F[List[AuthSession]] =
@@ -168,9 +168,13 @@ object AuthService {
 
       def changePassword(userId: Long, newHash: String, currentSessionId: Option[Long]): F[Unit] =
         Instrumented.trace("AuthService.changePassword", met, Attribute("user.id", userId))(
-          for {
+          s.transaction.surround(for {
             _ <- creds.changePassword(userId, newHash)
-            _ <- sessions.revokeAllSessions(userId, SessionRevokeReasonId.PasswordChange)
+            _ <- sessions.revokeAllSessions(
+                   userId,
+                   SessionRevokeReasonId.PasswordChange,
+                   except = currentSessionId
+                 )
             _ <- audit.log(
                    actorId = Some(userId),
                    action = "password_changed",
@@ -180,7 +184,7 @@ object AuthService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
     }

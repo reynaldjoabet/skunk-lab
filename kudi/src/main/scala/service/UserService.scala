@@ -35,7 +35,7 @@ object UserService {
 
       def register(cmd: CreateUser): F[User] =
         Instrumented.trace("UserService.register", m)(
-          for {
+          s.transaction.surround(for {
             user <- repo.create(cmd)
             _    <- audit.log(
                    actorId = Some(user.userId),
@@ -46,7 +46,7 @@ object UserService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield user
+          } yield user)
         )
 
       def getUser(userId: Long): F[Option[User]] =
@@ -61,7 +61,7 @@ object UserService {
 
       def updateKycStatus(userId: Long, statusId: KycStatusId): F[Unit] =
         Instrumented.trace("UserService.updateKycStatus", m, Attribute("user.id", userId))(
-          for {
+          s.transaction.surround(for {
             _ <- repo.updateKycStatus(userId, statusId)
             _ <- audit.log(
                    actorId = None,
@@ -72,12 +72,12 @@ object UserService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
       def blockUser(userId: Long): F[Unit] =
         Instrumented.trace("UserService.blockUser", m, Attribute("user.id", userId))(
-          for {
+          s.transaction.surround(for {
             _ <- repo.block(userId)
             _ <- audit.log(
                    actorId = None,
@@ -88,12 +88,12 @@ object UserService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
       def unblockUser(userId: Long): F[Unit] =
         Instrumented.trace("UserService.unblockUser", m, Attribute("user.id", userId))(
-          for {
+          s.transaction.surround(for {
             _ <- repo.unblock(userId)
             _ <- audit.log(
                    actorId = None,
@@ -104,7 +104,7 @@ object UserService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
     }

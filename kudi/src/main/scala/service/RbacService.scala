@@ -51,7 +51,7 @@ object RbacService {
           Attribute("user.id", userId),
           Attribute("role.id", roleId.value.toLong)
         )(
-          for {
+          s.transaction.surround(for {
             _ <- roles.assignRole(userId, roleId, grantedBy, expiresAt)
             _ <- audit.log(
                    actorId = grantedBy,
@@ -62,7 +62,7 @@ object RbacService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
       def revokeRole(userId: Long, roleId: RoleId): F[Unit] =
@@ -72,7 +72,7 @@ object RbacService {
           Attribute("user.id", userId),
           Attribute("role.id", roleId.value.toLong)
         )(
-          for {
+          s.transaction.surround(for {
             _ <- roles.revokeRole(userId, roleId)
             _ <- audit.log(
                    actorId = None,
@@ -83,7 +83,7 @@ object RbacService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
       def getUserRoles(userId: Long): F[List[Role]] =

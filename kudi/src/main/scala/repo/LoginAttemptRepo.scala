@@ -56,7 +56,7 @@ object LoginAttemptRepo {
       sql"""
         SELECT count(*) FROM auth.login_attempts
         WHERE ip_address = $text::inet AND NOT success
-          AND created_at > now() - ($int4 || ' minutes')::interval
+          AND created_at > now() - make_interval(mins => $int4)
       """.query(int8)
 
   }

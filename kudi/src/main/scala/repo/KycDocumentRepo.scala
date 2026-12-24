@@ -24,12 +24,15 @@ trait KycDocumentRepo[F[_]] {
       fileHash: Array[Byte]
   ): F[KycDocument]
 
+  /**
+    * Records the decision and returns the document. None if it isn't waiting for review.
+    */
   def review(
       documentId: Long,
       reviewerId: Long,
       approved: Boolean,
       rejectionReason: Option[String]
-  ): F[Unit]
+  ): F[Option[KycDocument]]
 
   def findByUser(userId: Long): F[List[KycDocument]]
   def findPending(limit: Int): F[List[KycDocument]]
@@ -51,19 +54,15 @@ object KycDocumentRepo {
         RETURNING #$cols
       """.query(kycDocument)
 
-    val approve: Command[Long *: Long *: EmptyTuple] =
+    // Only a document still waiting for review, so that two reviewers can't overrule each other.
+    val review: Query[Short *: Long *: Option[String] *: Long *: EmptyTuple, KycDocument] =
       sql"""
         UPDATE kyc_documents
-        SET status_id = 4, reviewed_by = $int8, reviewed_at = now()
-        WHERE document_id = $int8
-      """.command
-
-    val reject: Command[Long *: String *: Long *: EmptyTuple] =
-      sql"""
-        UPDATE kyc_documents
-        SET status_id = 5, reviewed_by = $int8, reviewed_at = now(), rejection_reason = $text
-        WHERE document_id = $int8
-      """.command
+        SET status_id = $int2, reviewed_by = $int8, reviewed_at = now(),
+            rejection_reason = ${text.opt}
+        WHERE document_id = $int8 AND status_id IN (2, 3)
+        RETURNING #$cols
+      """.query(kycDocument)
 
     val findByUser: Query[Long, KycDocument] =
       sql"""
@@ -91,8 +90,7 @@ object KycDocumentRepo {
     for {
       m        <- Instrumented.makeMetrics[F]("repo.kyc_document")
       pInsert  <- s.prepare(SQL.insert)
-      pApprove <- s.prepare(SQL.approve)
-      pReject  <- s.prepare(SQL.reject)
+      pReview  <- s.prepare(SQL.review)
       pByUser  <- s.prepare(SQL.findByUser)
       pPending <- s.prepare(SQL.findPending)
       pById    <- s.prepare(SQL.findById)
@@ -113,15 +111,12 @@ object KycDocumentRepo {
           reviewerId: Long,
           approved: Boolean,
           rejectionReason: Option[String]
-      ): F[Unit] =
-        Instrumented.trace("KycDocumentRepo.review", m, Attribute("document.id", documentId))(
-          if (approved) pApprove.execute((reviewerId, documentId)).void
-          else
-            rejectionReason match {
-              case Some(reason) => pReject.execute((reviewerId, reason, documentId)).void
-              case None         => pReject.execute((reviewerId, "Rejected", documentId)).void
-            }
-        )
+      ): F[Option[KycDocument]] =
+        Instrumented.trace("KycDocumentRepo.review", m, Attribute("document.id", documentId)) {
+          val status = if (approved) KycStatusId.Verified else KycStatusId.Rejected
+          val reason = if (approved) None else rejectionReason.orElse(Some("Rejected"))
+          pReview.option((status.value, reviewerId, reason, documentId))
+        }
 
       def findByUser(userId: Long): F[List[KycDocument]] =
         Instrumented.trace("KycDocumentRepo.findByUser", m, Attribute("user.id", userId))(

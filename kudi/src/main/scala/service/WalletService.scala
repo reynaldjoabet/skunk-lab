@@ -36,7 +36,7 @@ object WalletService {
 
       def createWallet(userId: Long, currencyCode: String, walletTypeId: WalletTypeId): F[Wallet] =
         Instrumented.trace("WalletService.createWallet", m, Attribute("user.id", userId))(
-          for {
+          s.transaction.surround(for {
             w <- wallets.create(userId, currencyCode, walletTypeId)
             _ <- audit.log(
                    actorId = Some(userId),
@@ -47,7 +47,7 @@ object WalletService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield w
+          } yield w)
         )
 
       def getWallet(walletId: Long): F[Option[Wallet]] =
@@ -67,7 +67,7 @@ object WalletService {
 
       def freezeWallet(walletId: Long): F[Unit] =
         Instrumented.trace("WalletService.freezeWallet", m, Attribute("wallet.id", walletId))(
-          for {
+          s.transaction.surround(for {
             _ <- wallets.freeze(walletId)
             _ <- audit.log(
                    actorId = None,
@@ -78,7 +78,7 @@ object WalletService {
                    oldValues = None,
                    newValues = None
                  )
-          } yield ()
+          } yield ())
         )
 
       def getStatement(walletId: Long, limit: Int): F[List[LedgerEntry]] =

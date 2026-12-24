@@ -25,7 +25,15 @@ trait SessionRepo[F[_]] {
   ): F[Long]
 
   def revokeSession(sessionId: Long, reasonId: SessionRevokeReasonId): F[Unit]
-  def revokeAllSessions(userId: Long, reasonId: SessionRevokeReasonId): F[Int]
+
+  /**
+    * Revokes the user's sessions, except the given one, and returns how many.
+    */
+  def revokeAllSessions(
+      userId: Long,
+      reasonId: SessionRevokeReasonId,
+      except: Option[Long] = None
+  ): F[Int]
   def findActiveSessions(userId: Long): F[List[AuthSession]]
   def touchSession(sessionId: Long): F[Unit]
   def findById(sessionId: Long): F[Option[AuthSession]]
@@ -53,18 +61,22 @@ object SessionRepo {
         WHERE session_id = $int8 AND is_active = true
       """.command
 
-    val revokeAllSessions: Query[Long *: Short *: EmptyTuple, Long] =
-      sql"""SELECT auth.revoke_all_sessions($int8, $int2)""".query(int8)
+    val revokeAllSessions: Query[Long *: Short *: Option[Long] *: EmptyTuple, Int] =
+      sql"""SELECT auth.revoke_all_sessions($int8, $int2, ${int8.opt})""".query(int4)
 
     val findActiveSessions: Query[Long, AuthSession] =
       sql"""
         SELECT #$cols FROM auth.sessions
-        WHERE user_id = $int8 AND is_active = true
+        WHERE user_id = $int8 AND is_active = true AND expires_at > now()
         ORDER BY last_active_at DESC
       """.query(authSession)
 
+    // Called on every request. Once a minute is precise enough, and saves most of the writes.
     val touchSession: Command[Long] =
-      sql"""UPDATE auth.sessions SET last_active_at = now() WHERE session_id = $int8""".command
+      sql"""
+        UPDATE auth.sessions SET last_active_at = now()
+        WHERE session_id = $int8 AND is_active AND last_active_at < now() - interval '1 minute'
+      """.command
 
     val findById: Query[Long, AuthSession] =
       sql"""SELECT #$cols FROM auth.sessions WHERE session_id = $int8""".query(authSession)
@@ -101,9 +113,13 @@ object SessionRepo {
           pRevoke.execute((reasonId.value, sessionId)).void
         )
 
-      def revokeAllSessions(userId: Long, reasonId: SessionRevokeReasonId): F[Int] =
+      def revokeAllSessions(
+          userId: Long,
+          reasonId: SessionRevokeReasonId,
+          except: Option[Long]
+      ): F[Int] =
         Instrumented.trace("SessionRepo.revokeAllSessions", m, Attribute("user.id", userId))(
-          pRevokeAll.unique((userId, reasonId.value)).map(_.toInt)
+          pRevokeAll.unique((userId, reasonId.value, except))
         )
 
       def findActiveSessions(userId: Long): F[List[AuthSession]] =
