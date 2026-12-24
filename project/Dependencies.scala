@@ -9,12 +9,15 @@ object Dependencies {
     val skunk      = "2.0.0-RC3"
     val otel4s     = "1.3.0"
     val otelJava   = "1.69.1" // OpenTelemetry Java SDK runtime exporters
-    val tapir      = "1.14.1"
+    val tapir      = "1.14.5"
     val iron       = "3.4.1"
-    val pureconfig = "0.17.11"
-    val jsoniter   = "2.43.0"
+    val pureconfig = "0.17.12"
+    val jsoniter   = "2.45.0"
     val logback    = "1.6.10"
     val munit      = "1.3.7"
+
+    val munitCatsEffect = "2.2.1"
+    val testcontainers  = "2.0.5"
 
   }
 
@@ -75,6 +78,12 @@ object Dependencies {
 
   // ─── Testing ────────────────────────────────────────────────────────
   lazy val munit = "org.scalameta" %% "munit" % Version.munit % Test
+
+  // Used by the testkit module in its main scope; the services see it only in Test.
+  lazy val munitCatsEffect = "org.typelevel" %% "munit-cats-effect" % Version.munitCatsEffect
+
+  lazy val testcontainersPostgres =
+    "org.testcontainers" % "testcontainers-postgresql" % Version.testcontainers
 
   // ─── JSON (jsoniter-scala) ───────────────────────────────────────────
   lazy val jsoniterCore =

@@ -86,7 +86,17 @@ lazy val deploySettings = Seq(
   // javaAgents += "io.github.irevive" % "otel4s-opentelemetry-javaagent" % "2.27.0" % Runtime
 )
 
+// Tests that use the database: a PostgreSQL container per test JVM, removed when it ends.
+lazy val databaseTestSettings = Seq(Test / fork := true)
+
+// Runs a service's real migrations in a PostgreSQL container and gives each test its own copy.
+lazy val testkit = (project in file("testkit")).settings(
+  publish / skip       := true,
+  libraryDependencies ++= Seq(skunkCore, otelJava, munitCatsEffect, testcontainersPostgres, logback)
+)
+
 lazy val ledgerpay = (project in file("ledgerpay"))
+  .dependsOn(testkit % Test)
   .enablePlugins(JavaAppPackaging) // add JavaAgent once sbt-javaagent supports sbt 2.x
   .settings(
     name                 := "ledgerpay",
@@ -94,8 +104,10 @@ lazy val ledgerpay = (project in file("ledgerpay"))
     libraryDependencies ++= common
   )
   .settings(deploySettings *)
+  .settings(databaseTestSettings *)
 
 lazy val meterbill = (project in file("meterbill"))
+  .dependsOn(testkit % Test)
   .enablePlugins(JavaAppPackaging) // add JavaAgent once sbt-javaagent supports sbt 2.x
   .settings(
     name                 := "meterbill",
@@ -103,8 +115,10 @@ lazy val meterbill = (project in file("meterbill"))
     libraryDependencies ++= common :+ munit
   )
   .settings(deploySettings *)
+  .settings(databaseTestSettings *)
 
 lazy val kudi = (project in file("kudi"))
+  .dependsOn(testkit % Test)
   .enablePlugins(JavaAppPackaging) // add JavaAgent once sbt-javaagent supports sbt 2.x
   .settings(
     name                 := "kudi",
@@ -122,8 +136,10 @@ lazy val kudi = (project in file("kudi"))
         "ProductionInstruments.scala"
   )
   .settings(deploySettings *)
+  .settings(databaseTestSettings *)
 
 lazy val `identity-management` = (project in file("identity-management"))
+  .dependsOn(testkit % Test)
   .enablePlugins(JavaAppPackaging) // add JavaAgent once sbt-javaagent supports sbt 2.x
   .settings(
     name                 := "identity-management",
@@ -131,6 +147,7 @@ lazy val `identity-management` = (project in file("identity-management"))
     libraryDependencies ++= common
   )
   .settings(deploySettings *)
+  .settings(databaseTestSettings *)
 
 // rootProject = (project in file(".")), autoAggregate = discovers all subprojects automatically
 lazy val root = rootProject.autoAggregate
