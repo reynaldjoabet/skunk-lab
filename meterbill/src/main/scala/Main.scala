@@ -1,11 +1,11 @@
 package meterbill
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
 import meterbill.config.AppConfig
 import meterbill.db.Database
-import meterbill.http._
+import meterbill.http.*
 import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.server.middleware.EntityLimiter
 import org.http4s.server.Router
@@ -30,10 +30,10 @@ object Main extends IOApp.Simple {
           .map((otel, _))
       }
       .use { case (otel, (tracer, meter)) =>
-        implicit val TP: TracerProvider[IO] = otel.tracerProvider
-        implicit val MP: MeterProvider[IO]  = otel.meterProvider
-        implicit val T: Tracer[IO]          = tracer
-        implicit val M: Meter[IO]           = meter
+        given TracerProvider[IO] = otel.tracerProvider
+        given MeterProvider[IO] = otel.meterProvider
+        given Tracer[IO] = tracer
+        given Meter[IO] = meter
 
         // Inside IO so a bad/missing env var fails with a clear error rather
         // than an ExceptionInInitializerError from Main's constructor.

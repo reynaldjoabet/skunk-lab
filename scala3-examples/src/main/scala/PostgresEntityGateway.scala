@@ -1,10 +1,10 @@
 import java.util.UUID
 
 //import cats.implicits._
-import cats.effect.implicits._
-import cats.effect.kernel._
-import cats.effect.syntax.all._
-import cats.syntax.all._
+import cats.effect.implicits.*
+import cats.effect.kernel.*
+import cats.effect.syntax.all.*
+import cats.syntax.all.*
 
 object PostgresEntityGateway {
 

@@ -3,7 +3,7 @@ package meterbill.service
 import java.time.OffsetDateTime
 import java.util.UUID
 
-import meterbill.domain._
+import meterbill.domain.*
 
 class InvoiceCalculatorSuite extends munit.FunSuite {
 

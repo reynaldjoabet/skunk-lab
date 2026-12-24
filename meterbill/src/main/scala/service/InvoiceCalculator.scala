@@ -2,7 +2,7 @@ package meterbill.service
 
 import java.time.OffsetDateTime
 
-import meterbill.domain._
+import meterbill.domain.*
 
 /**
   * Pure pricing rules, kept free of I/O so they can be unit tested.

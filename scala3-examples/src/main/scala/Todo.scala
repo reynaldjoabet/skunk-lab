@@ -4,7 +4,7 @@ sealed abstract class Todo[+TodoId] extends Product with Serializable {
 
   protected type ThisType <: Todo[TodoId]
 
-  import Todo._
+  import Todo.*
 
   final def fold[B](
       ifExisting: (TodoId, Data) => B,

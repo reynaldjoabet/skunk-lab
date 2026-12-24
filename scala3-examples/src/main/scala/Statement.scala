@@ -1,26 +1,22 @@
 import java.time.LocalDateTime
 import java.util.UUID
 
-import skunk._
-import skunk.codec.all._
-import skunk.implicits._
+import skunk.*
+import skunk.codec.all.*
+import skunk.implicits.*
 
 object Statement {
 
-  private final implicit class TodoDataCompanionOps(
-      private val data: Todo.Data.type
-  ) {
+  extension (data: Todo.Data.type) {
 
-    val codec: Codec[Todo.Data] =
+    private def codec: Codec[Todo.Data] =
       (text *: timestamp).to[Todo.Data]
 
   }
 
-  private final implicit class TodoExistingCompanionOps(
-      private val existing: Todo.Existing.type
-  ) {
+  extension (existing: Todo.Existing.type) {
 
-    val codec: Codec[Todo.Existing[UUID]] =
+    private def codec: Codec[Todo.Existing[UUID]] =
       (uuid *: Todo.Data.codec).to[Todo.Existing[UUID]]
 
   }

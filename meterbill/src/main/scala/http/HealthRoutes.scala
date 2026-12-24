@@ -1,18 +1,18 @@
 package meterbill.http
 
-import scala.concurrent.duration._
+import scala.concurrent.duration.*
 
-import cats.effect._
-import cats.effect.syntax.all._
-import cats.syntax.all._
+import cats.effect.*
+import cats.effect.syntax.all.*
+import cats.syntax.all.*
 
-import io.circe.generic.auto._
-import org.http4s._
-import org.http4s.circe.CirceEntityEncoder._
+import io.circe.generic.auto.*
+import org.http4s.*
+import org.http4s.circe.CirceEntityEncoder.*
 import org.http4s.dsl.Http4sDsl
-import skunk._
-import skunk.codec.all._
-import skunk.implicits._
+import skunk.*
+import skunk.codec.all.*
+import skunk.implicits.*
 
 object HealthRoutes {
 
@@ -24,7 +24,7 @@ object HealthRoutes {
   private val ProbeTimeout = 3.seconds
 
   def routes[F[_]: Temporal](pool: Resource[F, Session[F]]): HttpRoutes[F] = {
-    val dsl = new Http4sDsl[F] {}; import dsl._
+    val dsl = new Http4sDsl[F] {}; import dsl.*
     HttpRoutes.of[F] { case GET -> Root / "health" =>
       pool
         .use(_.unique(sql"SELECT 1".query(int4)))

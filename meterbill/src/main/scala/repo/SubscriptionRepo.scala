@@ -3,14 +3,14 @@ package meterbill.repo
 import java.time.OffsetDateTime
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import meterbill.db.Codecs._
-import meterbill.domain._
-import skunk._
-import skunk.codec.all._
-import skunk.implicits._
+import meterbill.db.Codecs.*
+import meterbill.domain.*
+import skunk.*
+import skunk.codec.all.*
+import skunk.implicits.*
 
 trait SubscriptionRepo[F[_]] {
 
@@ -60,7 +60,7 @@ object SubscriptionRepo {
         .query(subscription)
 
     val doCancel: Command[UUID] =
-      sql"UPDATE subscriptions SET status = 'canceled', canceled_at = now() WHERE id = $uuid".command
+      sql"UPDATE subscriptions SET status = 'canceled', canceled_at = now() WHERE id = $uuid AND status <> 'canceled'".command
 
     val doAdvance: Command[OffsetDateTime *: OffsetDateTime *: UUID *: EmptyTuple] =
       sql"UPDATE subscriptions SET current_period_start = $timestamptz, current_period_end = $timestamptz WHERE id = $uuid".command

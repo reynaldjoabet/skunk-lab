@@ -7,9 +7,9 @@ import fs2.io.net.SocketOption
 import org.typelevel.otel4s.metrics.MeterProvider
 import org.typelevel.otel4s.oteljava.OtelJava
 import org.typelevel.otel4s.trace.TracerProvider
-import skunk._
-import skunk.codec.all._
-import skunk.implicits._
+import skunk.*
+import skunk.codec.all.*
+import skunk.implicits.*
 
 def getTelemetry[F[_]: Async: LiftIO]: Resource[F, (TracerProvider[F], MeterProvider[F])] =
   OtelJava
@@ -18,8 +18,8 @@ def getTelemetry[F[_]: Async: LiftIO]: Resource[F, (TracerProvider[F], MeterProv
 
 // Production: use a connection pool (no-op telemetry here)
 def sessionPool: Resource[IO, Resource[IO, Session[IO]]] = {
-  implicit val T: TracerProvider[IO] = TracerProvider.noop
-  implicit val M: MeterProvider[IO]  = MeterProvider.noop
+  given TracerProvider[IO] = TracerProvider.noop
+  given MeterProvider[IO] = MeterProvider.noop
   Session
     .Builder[IO]
     .withHost("db.example.com")
@@ -34,8 +34,8 @@ def sessionPool: Resource[IO, Resource[IO, Session[IO]]] = {
 
 def run(args: List[String]): IO[ExitCode] =
   getTelemetry[IO].use { case (tracerProvider, meterProvider) =>
-    implicit val T: TracerProvider[IO] = tracerProvider
-    implicit val M: MeterProvider[IO]  = meterProvider
+    given TracerProvider[IO] = tracerProvider
+    given MeterProvider[IO] = meterProvider
     // now Session.Builder[IO] picks up real tracing + metrics
     IO.pure(ExitCode.Success)
   }

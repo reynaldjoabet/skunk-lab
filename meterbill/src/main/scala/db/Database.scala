@@ -1,8 +1,8 @@
 package meterbill.db
 
-import scala.concurrent.duration._
+import scala.concurrent.duration.*
 
-import cats.effect._
+import cats.effect.*
 import cats.effect.std.Console
 import fs2.io.net.Network
 
@@ -11,7 +11,7 @@ import org.typelevel.otel4s.metrics.Meter
 import org.typelevel.otel4s.metrics.MeterProvider
 import org.typelevel.otel4s.trace.Tracer
 import org.typelevel.otel4s.trace.TracerProvider
-import skunk._
+import skunk.*
 
 object Database {
 

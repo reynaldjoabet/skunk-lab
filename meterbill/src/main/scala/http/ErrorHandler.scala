@@ -1,14 +1,14 @@
 package meterbill.http
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import io.circe.generic.auto._
+import io.circe.generic.auto.*
 import meterbill.domain.Validation
 import meterbill.repo.TenantRepo
-import meterbill.service._
-import org.http4s._
-import org.http4s.circe.CirceEntityEncoder._
+import meterbill.service.*
+import org.http4s.*
+import org.http4s.circe.CirceEntityEncoder.*
 import org.typelevel.log4cats.slf4j.Slf4jLogger
 
 case class ErrorResp(error: String)

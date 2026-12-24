@@ -2,14 +2,14 @@ package meterbill.repo
 
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import meterbill.db.Codecs._
-import meterbill.domain._
-import skunk._
-import skunk.codec.all._
-import skunk.implicits._
+import meterbill.db.Codecs.*
+import meterbill.domain.*
+import skunk.*
+import skunk.codec.all.*
+import skunk.implicits.*
 
 trait PlanRepo[F[_]] {
 

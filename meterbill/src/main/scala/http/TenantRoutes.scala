@@ -2,16 +2,16 @@ package meterbill.http
 
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import io.circe.generic.auto._
-import meterbill.domain._
+import io.circe.generic.auto.*
+import meterbill.domain.*
 import meterbill.repo.TenantRepo
 import meterbill.service.SubscriptionService
-import org.http4s._
-import org.http4s.circe.CirceEntityDecoder._
-import org.http4s.circe.CirceEntityEncoder._
+import org.http4s.*
+import org.http4s.circe.CirceEntityDecoder.*
+import org.http4s.circe.CirceEntityEncoder.*
 import org.http4s.dsl.Http4sDsl
 
 object TenantRoutes {
@@ -20,7 +20,7 @@ object TenantRoutes {
   private given CanEqual[Uri.Path, Uri.Path] = CanEqual.derived
 
   def routes[F[_]: Async](pool: Resource[F, skunk.Session[F]]): HttpRoutes[F] = {
-    val dsl = new Http4sDsl[F] {}; import dsl._
+    val dsl = new Http4sDsl[F] {}; import dsl.*
     HttpRoutes.of[F] {
 
       case req @ POST -> Root / "tenants" =>

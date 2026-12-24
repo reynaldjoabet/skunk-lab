@@ -3,11 +3,11 @@ package meterbill.service
 import java.time.OffsetDateTime
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import meterbill.domain._
-import meterbill.repo._
+import meterbill.domain.*
+import meterbill.repo.*
 import skunk.Session
 
 trait BillingService[F[_]] {

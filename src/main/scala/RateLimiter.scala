@@ -1,6 +1,6 @@
 import cats.effect.std.Semaphore
 import cats.effect.Concurrent
-import cats.syntax.all._
+import cats.syntax.all.*
 
 trait RateLimiter[F[_]] {
   def throttle[A](fa: F[A]): F[A]

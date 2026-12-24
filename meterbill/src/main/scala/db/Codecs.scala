@@ -1,11 +1,11 @@
 package meterbill.db
 
 import io.circe.Json
-import meterbill.domain._
-import skunk._
+import meterbill.domain.*
+import skunk.*
 import skunk.circe.codec.json.jsonb
 import skunk.codec.`enum`.`enum`
-import skunk.codec.all._
+import skunk.codec.all.*
 import skunk.data.Type
 
 object Codecs {

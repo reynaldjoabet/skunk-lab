@@ -3,15 +3,15 @@ package meterbill.repo
 import java.time.OffsetDateTime
 import java.util.UUID
 
-import cats.effect._
-import cats.syntax.all._
+import cats.effect.*
+import cats.syntax.all.*
 
-import meterbill.db.Codecs._
-import meterbill.domain._
-import skunk._
-import skunk.codec.all._
+import meterbill.db.Codecs.*
+import meterbill.domain.*
+import skunk.*
+import skunk.codec.all.*
 import skunk.data.Completion
-import skunk.implicits._
+import skunk.implicits.*
 
 trait InvoiceRepo[F[_]] {
 
@@ -87,13 +87,13 @@ object InvoiceRepo {
       sql"SELECT #$liCols FROM line_items WHERE invoice_id = $uuid ORDER BY id".query(lineItem)
 
     val doIssue: Command[UUID] =
-      sql"UPDATE invoices SET status = 'open', issued_at = now() WHERE id = $uuid".command
+      sql"UPDATE invoices SET status = 'open', issued_at = now() WHERE id = $uuid AND status = 'draft'".command
 
     val doPaid: Command[UUID] =
       sql"UPDATE invoices SET status = 'paid', paid_at = now() WHERE id = $uuid AND status = 'open'".command
 
     val doVoid: Command[UUID] =
-      sql"UPDATE invoices SET status = 'void' WHERE id = $uuid".command
+      sql"UPDATE invoices SET status = 'void' WHERE id = $uuid AND status IN ('draft', 'open')".command
 
   }
 
